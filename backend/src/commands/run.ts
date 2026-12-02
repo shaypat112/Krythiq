@@ -1,4 +1,5 @@
 import { spawn } from "child_process";
+import { constants } from "node:os";
 import chalk from "chalk";
 import Anthropic from "@anthropic-ai/sdk";
 import { getApiKey } from "../utils/config.js";
@@ -102,24 +103,37 @@ export async function runCommand(userCommand: string, options: RunOptions) {
     }
   });
 
-  child.on("close", async (code) => {
+  const forwardInterrupt = () => child.kill("SIGINT");
+  const forwardTermination = () => child.kill("SIGTERM");
+  process.on("SIGINT", forwardInterrupt);
+  process.on("SIGTERM", forwardTermination);
+
+  let startFailed = false;
+  child.once("error", (err) => {
+    startFailed = true;
+    console.error(chalk.red(`\n${HEADER} failed to start process: ${err.message}\n`));
+  });
+
+  child.once("close", async (code, signal) => {
+    process.off("SIGINT", forwardInterrupt);
+    process.off("SIGTERM", forwardTermination);
     await Promise.allSettled(pendingAnalyses);
+    if (startFailed) {
+      process.exitCode = 1;
+      return;
+    }
+    if (signal) {
+      console.log(`\n${HEADER} ${chalk.dim("process terminated by")} ${chalk.red(signal)}\n`);
+      process.exitCode = 128 + constants.signals[signal];
+      return;
+    }
     if (code !== 0) {
       console.log(
         `\n${HEADER} ${chalk.dim("process exited with code")} ${chalk.red(code ?? "null")}\n`
       );
     }
-    process.exitCode = code ?? 0;
+    process.exitCode = code ?? 1;
   });
-
-  child.on("error", (err) => {
-    console.error(chalk.red(`\n${HEADER} failed to start process: ${err.message}\n`));
-    process.exit(1);
-  });
-
-  // Forward signals
-  process.on("SIGINT", () => child.kill("SIGINT"));
-  process.on("SIGTERM", () => child.kill("SIGTERM"));
 }
 
 async function analyzeTrace(trace: string, model: string, apiKey: string) {

@@ -88,6 +88,12 @@ test("run preserves shell quoting and child exit codes", () => {
   assert.equal(failure.status, 7);
 });
 
+test("run reports a signal-terminated command as a failure", { skip: process.platform === "win32" }, () => {
+  const result = run(["run", "kill -TERM $$", "--no-ai"]);
+  assert.equal(result.status, 143, result.stderr);
+  assert.match(result.stdout, /SIGTERM/);
+});
+
 async function scanFixture() {
   const root = await mkdtemp(path.join(tmpdir(), "krythiq-artifact-"));
   await mkdir(path.join(root, ".krythiq"));
