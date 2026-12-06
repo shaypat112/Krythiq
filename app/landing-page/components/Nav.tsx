@@ -12,8 +12,9 @@ export function Nav() {
             <BrandLogo className="h-7 w-7 rounded-md" priority /> Krythiq
           </Link>
           <nav className={styles.navActions} aria-label="Main navigation">
-            <Link href="/documentation" className={styles.navDocs}>Docs</Link>
-            <Link href="/scan" className={styles.navButton}>Get started <span aria-hidden="true">↗</span></Link>
+            <a href="#how-it-works" className={styles.navOverview}>How it works</a>
+            <Link href="/documentation">Docs</Link>
+            <Link href="/scan" className={styles.navButton}>Start a scan</Link>
           </nav>
         </div>
       </header>

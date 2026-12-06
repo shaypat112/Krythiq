@@ -1,4 +1,4 @@
-# Repository maintenance — October 18, 2026
+# Repository maintenance
 
 Guided Fixes and Launch Readiness have been removed, including their pages,
 scan navigation, prompt-generation and automatic draft-patch APIs, server helpers,
@@ -6,9 +6,10 @@ Token pricing, and current documentation links. Repository scanning, reports,
 manual repository workspaces, collaboration, and publishing remain available.
 The old product roadmap is explicitly marked historical.
 
-The landing page now has a compact black-and-blue design: a hero with an
-interactive R3F system map, one example report, and a closing scan link. The long
-scroll narrative and laptop/terminal demonstrations have been removed.
+The public landing page uses a near-black palette with a scan CTA, an example
+report, and a short walkthrough. The sample findings show how the scanner
+links issues to file and line numbers. The application no longer depends on
+React Three Fiber or Three.js.
 
 ## Cleanup and dependency updates
 
@@ -20,8 +21,8 @@ scroll narrative and laptop/terminal demonstrations have been removed.
 - Removed unused direct SWR, glob, Radix icons, and Framer Motion dependencies.
 - Declared directly imported Accordion, server-only, and PostCSS dependencies.
 - Updated compatible dependency versions in both lockfiles, including Next.js
-  and its ESLint config to 16.4.1, React/React DOM to 19.3.1, R3F to 9.8.2,
-  Supabase JS to 2.117.3, and Motion to 14.2.0.
+  and its ESLint config to 16.5.0. The app pins Next.js to that release and
+  sets the agent upgrade policy to `security`. The CLI uses patched Glob 14.
 - Added Knip 6.41.0, configured for both the application and the separately
   packaged CLI. The `krythiq` dependency is retained for `krythiq.config.mjs`;
   Knip misidentifies it as a self-reference because the root package has the
@@ -34,11 +35,9 @@ analysis, and local security/contract/unit tests. Run `npm run build` for the
 production build. In `backend`, run `npm run typecheck`, `npm run lint`, and
 `npm test` (which also builds the CLI). CI now runs these checks.
 
-Verified: the production build, application and CLI typechecks, complete Knip
-analysis, 75 application tests, and 28 CLI tests pass. Fresh installs using the
-CI npm version and the temporary PostgreSQL CLI lifecycle/retirement assertions
-also pass. Browser visual verification was not performed; Docker stack smoke
-tests could not run because the Docker daemon was unavailable.
+Fresh installs use the same npm version as CI. The application maintenance
+check runs 75 tests, and the CLI suite runs 29 tests. The database integration
+checks and Docker smoke tests run separately.
 
 The application suite includes a regression check that the retired routes and
 APIs are absent. Existing database contract tests validate source contracts;
