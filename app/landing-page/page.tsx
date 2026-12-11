@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LandingMotion } from "./components/LandingMotion";
 import { Nav } from "./components/Nav";
 import { LandingExperience } from "./components/LandingExperience";
 import styles from "./landing.module.css";
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
 export default function LandingPage() {
   return (
     <div className={styles.page}>
+      <LandingMotion />
       <Nav />
       <LandingExperience />
     </div>
