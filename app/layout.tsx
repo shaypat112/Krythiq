@@ -1,6 +1,8 @@
 import "./globals.css";
 
 import AppShell from "./components/AppShell";
+import { AmbientBackground } from "./components/AmbientBackground";
+import { AMBIENT_STORAGE_KEY } from "./lib/ambient-background";
 import { ThemeProvider } from "./components/theme-provider";
 import TeamProvider from "./components/TeamProvider";
 import { Geist } from "next/font/google";
@@ -57,12 +59,14 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={cn("dark", geist.variable)}>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: `try{if(JSON.parse(localStorage.getItem(${JSON.stringify(AMBIENT_STORAGE_KEY)}))?.enabled===false)document.documentElement.setAttribute("data-ambient-disabled","")}catch{}` }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
         />
       </head>
-      <body className="bg-background text-foreground antialiased">
+      <body className="isolate bg-background text-foreground antialiased">
+        <AmbientBackground />
         <ThemeProvider>
           <TooltipProvider delayDuration={350} skipDelayDuration={150}>
             <TeamProvider>

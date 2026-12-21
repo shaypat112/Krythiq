@@ -73,7 +73,7 @@ export function PricingTableThree({
                 className={cn(
                   "h-10 rounded-lg px-5 text-sm font-semibold capitalize transition-colors",
                   cycle === value
-                    ? "bg-background text-foreground shadow-sm"
+                    ? "bg-card text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -115,7 +115,7 @@ export function PricingTableThree({
               )}
             >
               {plan.badge ? (
-                <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background px-4 py-1.5 text-xs font-semibold shadow-sm">
+                <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-card px-4 py-1.5 text-xs font-semibold shadow-sm">
                   {plan.badge}
                 </span>
               ) : null}

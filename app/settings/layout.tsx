@@ -100,7 +100,7 @@ function MobileSettingsNav({ active }: { active: SectionId }) {
   const sections = NAV_SECTIONS;
 
   return (
-    <div className="border-b border-border bg-background p-3 sm:hidden">
+    <div className="border-b border-border bg-transparent p-3 sm:hidden">
       <div className="flex gap-2 overflow-x-auto pb-2" aria-label="Settings sections">
         {sections.map(({ id, label, icon: Icon }) => (
           <Link
@@ -142,7 +142,7 @@ function SettingsInner({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="flex min-h-screen items-center justify-center bg-transparent">
         <div className="w-full max-w-2xl space-y-4"><Skeleton className="h-10 w-40" /><Skeleton className="h-72" /></div>
       </div>
     );
@@ -150,7 +150,7 @@ function SettingsInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className="flex min-h-[calc(100svh-9rem)] items-start gap-4 bg-background text-foreground sm:gap-8"
+      className="flex min-h-[calc(100svh-9rem)] items-start gap-4 bg-transparent text-foreground sm:gap-8"
     >
       <Sidebar active={active} />
       <div className="min-w-0 flex-1">
@@ -175,7 +175,7 @@ export default function SettingsLayout({
     <SettingsProvider>
       <Suspense
         fallback={
-          <div className="flex min-h-screen items-center justify-center bg-background">
+          <div className="flex min-h-screen items-center justify-center bg-transparent">
             <div className="w-full max-w-2xl space-y-4"><Skeleton className="h-10 w-40" /><Skeleton className="h-72" /></div>
           </div>
         }

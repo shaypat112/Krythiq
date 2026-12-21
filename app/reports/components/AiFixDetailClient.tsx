@@ -50,7 +50,7 @@ export function AiFixDetailClient({ repo, suggestionId }: { repo: string; sugges
       <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">Fix {index + 1}</Badge>{suggestion.replacement ? <Badge className="bg-emerald-500/10 text-emerald-500">Use {suggestion.replacement}</Badge> : null}</div>
       <h1 className="mt-4 text-3xl font-semibold tracking-tight">{suggestion.title}</h1>
       <p className="mt-3 max-w-3xl text-base leading-7 text-muted-foreground">{suggestion.reason}</p>
-      <div className="mt-5 inline-flex items-center gap-2 rounded-xl border border-border bg-background/70 px-4 py-3 text-sm"><MapPin className="h-4 w-4 text-fuchsia-500" /><span>{location}</span></div>
+      <div className="mt-5 inline-flex items-center gap-2 rounded-xl border border-border bg-black/20 px-4 py-3 text-sm"><MapPin className="h-4 w-4 text-fuchsia-500" /><span>{location}</span></div>
     </section>
     <div className="grid gap-5 lg:grid-cols-2">
       <CodeCard title="Find this code" code={suggestion.currentCode ?? suggestion.evidence} line={suggestion.line} empty="The earlier scan saved the file but not the full code block. Run a new scan to capture an exact copy." />
@@ -61,7 +61,7 @@ export function AiFixDetailClient({ repo, suggestionId }: { repo: string; sugges
 }
 
 function CodeCard({ title, code, line, tone = "bad", empty }: { title: string; code?: string | null; line?: number | null; tone?: "bad" | "good"; empty: string }) {
-  return <Card className={tone === "good" ? "border-emerald-500/25" : "border-orange-500/25"}><CardHeader><div className="flex items-center justify-between gap-3"><CardTitle className="flex items-center gap-2"><FileCode2 className="h-5 w-5" />{title}</CardTitle>{code ? <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(code).then(() => toast.success("Code copied."))}><Copy />Copy</Button> : null}</div></CardHeader><CardContent>{code ? <pre className="overflow-x-auto rounded-xl bg-zinc-950 p-4 text-sm leading-6 text-zinc-100"><code>{code}</code></pre> : <p className="rounded-xl bg-muted/30 p-4 text-sm leading-6 text-muted-foreground">{empty}</p>}{line ? <p className="mt-3 text-xs text-muted-foreground">Starts around line {line}.</p> : null}</CardContent></Card>;
+  return <Card className={tone === "good" ? "border-emerald-500/25" : "border-orange-500/25"}><CardHeader><div className="flex items-center justify-between gap-3"><CardTitle className="flex items-center gap-2"><FileCode2 className="h-5 w-5" />{title}</CardTitle>{code ? <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(code).then(() => toast.success("Code copied."))}><Copy />Copy</Button> : null}</div></CardHeader><CardContent>{code ? <pre className="overflow-x-auto rounded-xl bg-black/20 p-4 text-sm leading-6 text-zinc-100"><code>{code}</code></pre> : <p className="rounded-xl bg-muted/30 p-4 text-sm leading-6 text-muted-foreground">{empty}</p>}{line ? <p className="mt-3 text-xs text-muted-foreground">Starts around line {line}.</p> : null}</CardContent></Card>;
 }
 
 function Step({ number, text }: { number: string; text: string }) { return <li className="flex gap-3 rounded-xl border border-border bg-muted/20 p-4"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-semibold text-background">{number}</span><span>{text}</span><CheckCircle2 className="ml-auto h-4 w-4 shrink-0 text-emerald-500" /></li>; }

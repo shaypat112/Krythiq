@@ -5,11 +5,10 @@
   --line: rgba(255, 255, 255, .1);
   --canvas: #09080b;
   position: relative;
-  isolation: isolate;
   overflow-x: clip;
   min-height: 100vh;
   color: var(--ink);
-  background: radial-gradient(ellipse at 70% 15%, #241637 0%, #100c19 38%, #09080b 75%);
+  background: transparent;
   color-scheme: dark;
 }
 
@@ -38,9 +37,9 @@
   transition: background-color .25s, border-color .25s, backdrop-filter .25s;
 }
 .navHeader[data-scrolled="true"] {
-  background: rgb(0 0 0 / .2);
-  backdrop-filter: blur(24px);
+  background: transparent;
   -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
   border-bottom-color: rgb(255 255 255 / .06);
 }
 
@@ -76,39 +75,6 @@
   gap: clamp(1.85rem, 5vw, 5rem);
   padding-block: clamp(3rem, 8vw, 7rem);
 }
-.effect {
-  position: fixed;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  opacity: .55;
-}
-/* Static faceted shards keep the original purple motif on devices without WebGPU. */
-.shardFallback {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-  transition: opacity .6s ease;
-}
-.shardFallback[data-ready="true"] { opacity: 0; }
-.shardFallback span {
-  position: absolute;
-  width: var(--shard-width);
-  height: var(--shard-height);
-  left: var(--shard-x);
-  top: var(--shard-y);
-  transform: rotate(var(--shard-angle));
-  clip-path: polygon(48% 0, 100% 86%, 17% 100%, 0 59%);
-  background: conic-gradient(from 18deg at 48% 58%, rgb(166 103 242 / .17), rgb(109 63 180 / .05) 25%, rgb(194 143 255 / .25) 25.3%, rgb(101 51 167 / .12) 59%, rgb(183 130 249 / .04) 59.3%, rgb(181 126 246 / .24));
-}
-.shardFallback span:nth-child(1) { --shard-width: 23vw; --shard-height: 38vh; --shard-x: 68%; --shard-y: 9%; --shard-angle: 23deg; }
-.shardFallback span:nth-child(2) { --shard-width: 18vw; --shard-height: 30vh; --shard-x: 84%; --shard-y: 52%; --shard-angle: -35deg; }
-.shardFallback span:nth-child(3) { --shard-width: 11vw; --shard-height: 18vh; --shard-x: 54%; --shard-y: 48%; --shard-angle: 65deg; }
-.shardFallback span:nth-child(4) { --shard-width: 16vw; --shard-height: 28vh; --shard-x: 5%; --shard-y: 73%; --shard-angle: -22deg; opacity: .55; }
-.shardFallback span:nth-child(5) { --shard-width: 8vw; --shard-height: 15vh; --shard-x: 41%; --shard-y: 8%; --shard-angle: 41deg; opacity: .6; }
-.shardFallback span:nth-child(6) { --shard-width: 13vw; --shard-height: 23vh; --shard-x: 63%; --shard-y: 84%; --shard-angle: -50deg; opacity: .7; }
 .heroCopy { min-width: 0; }
 .hero h1 {
   margin: 0;

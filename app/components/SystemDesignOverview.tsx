@@ -92,7 +92,7 @@ export function SystemDesignOverview({ result, docsHref }: { result: SystemDesig
                 const meta = statusMeta[scenario.status];
                 const Icon = meta.icon;
                 return (
-                  <li key={scenario.id} className="rounded-xl border border-border bg-background p-4">
+                  <li key={scenario.id} className="rounded-xl border border-border bg-card p-4">
                     <div className="flex items-start gap-3">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">{index + 1}</span>
                       <div className="min-w-0 flex-1">

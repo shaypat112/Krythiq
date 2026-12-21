@@ -209,7 +209,7 @@ export function ReportDetailClient({ repo }: { repo: string }) {
           </span>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div className="space-y-2"><h1 className="text-4xl font-semibold tracking-tight text-foreground">{latest.repo}</h1><p className="max-w-3xl text-sm leading-7 text-muted-foreground sm:text-base">See the latest risks, what changed, and which fixes to handle first.</p></div><LinkedInScanShare repository={latest.repo} severity={latest.severity} issues={latest.issues} score={latest.score} /></div>
           <div className="grid gap-3 md:grid-cols-4">
-            <div className="rounded-2xl border border-border bg-background p-4">
+            <div className="rounded-2xl border border-border bg-card p-4">
               <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
                 Severity
               </p>
@@ -217,19 +217,19 @@ export function ReportDetailClient({ repo }: { repo: string }) {
                 {latest.severity}
               </p>
             </div>
-            <div className="rounded-2xl border border-border bg-background p-4">
+            <div className="rounded-2xl border border-border bg-card p-4">
               <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
                 Issues
               </p>
               <p className="mt-2 text-lg font-semibold text-foreground">{latest.issues}</p>
             </div>
-            <div className="rounded-2xl border border-border bg-background p-4">
+            <div className="rounded-2xl border border-border bg-card p-4">
               <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
                 Risk score
               </p>
               <p className="mt-2 text-lg font-semibold text-foreground">{latest.score}</p>
             </div>
-            <div className="rounded-2xl border border-border bg-background p-4">
+            <div className="rounded-2xl border border-border bg-card p-4">
               <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
                 Last scanned
               </p>
@@ -257,9 +257,9 @@ export function ReportDetailClient({ repo }: { repo: string }) {
               {latest.findings?.ai_summary ?? "AI feedback was not stored for this scan. The charts and structured findings below are still based on the completed repository analysis."}
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-violet-500/15 bg-background/60 p-3"><p className="text-xs text-muted-foreground">Health</p><p className="mt-1 text-xl font-semibold">{Math.max(0, 100 - latest.score)}%</p></div>
-              <div className="rounded-xl border border-violet-500/15 bg-background/60 p-3"><p className="text-xs text-muted-foreground">Actionable fixes</p><p className="mt-1 text-xl font-semibold">{fixes.length}</p></div>
-              <div className="rounded-xl border border-violet-500/15 bg-background/60 p-3"><p className="text-xs text-muted-foreground">Scans compared</p><p className="mt-1 text-xl font-semibold">{history.length}</p></div>
+              <div className="rounded-xl border border-violet-500/15 bg-black/20 p-3"><p className="text-xs text-muted-foreground">Health</p><p className="mt-1 text-xl font-semibold">{Math.max(0, 100 - latest.score)}%</p></div>
+              <div className="rounded-xl border border-violet-500/15 bg-black/20 p-3"><p className="text-xs text-muted-foreground">Actionable fixes</p><p className="mt-1 text-xl font-semibold">{fixes.length}</p></div>
+              <div className="rounded-xl border border-violet-500/15 bg-black/20 p-3"><p className="text-xs text-muted-foreground">Scans compared</p><p className="mt-1 text-xl font-semibold">{history.length}</p></div>
             </div>
           </CardContent>
         </Card>
@@ -295,7 +295,7 @@ export function ReportDetailClient({ repo }: { repo: string }) {
         </CardContent>
       </Card>
 
-      {fixes.length ? <Card className="border-emerald-500/20 bg-card"><CardHeader><div className="flex items-center gap-2"><span className="rounded-xl bg-emerald-500/15 p-2 text-emerald-400"><Wrench className="h-5 w-5" /></span><div><CardTitle>Recommended fixes</CardTitle><p className="mt-1 text-sm text-muted-foreground">Generated remediation steps prioritized from this scan.</p></div></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">{fixes.slice(0, 6).map((finding, index) => <div key={`${finding.title ?? "fix"}-${index}`} className="rounded-2xl border border-emerald-500/15 bg-background/70 p-4"><div className="flex items-start justify-between gap-3"><p className="text-sm font-semibold">{finding.title ?? finding.message ?? finding.file ?? finding.path ?? `Fix ${index + 1}`}</p><Badge variant="outline" className={tone(finding.severity ?? "low")}>{finding.severity ?? "low"}</Badge></div><p className="mt-2 text-sm leading-6 text-muted-foreground">{finding.fix ?? finding.recommendation ?? finding.suggestion}</p>{finding.file || finding.path ? <p className="mt-3 truncate font-mono text-xs text-emerald-400/80">{finding.file ?? finding.path}{finding.line ? `:${finding.line}` : ""}</p> : null}</div>)}</CardContent></Card> : null}
+      {fixes.length ? <Card className="border-emerald-500/20 bg-card"><CardHeader><div className="flex items-center gap-2"><span className="rounded-xl bg-emerald-500/15 p-2 text-emerald-400"><Wrench className="h-5 w-5" /></span><div><CardTitle>Recommended fixes</CardTitle><p className="mt-1 text-sm text-muted-foreground">Generated remediation steps prioritized from this scan.</p></div></div></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">{fixes.slice(0, 6).map((finding, index) => <div key={`${finding.title ?? "fix"}-${index}`} className="rounded-2xl border border-emerald-500/15 bg-black/20 p-4"><div className="flex items-start justify-between gap-3"><p className="text-sm font-semibold">{finding.title ?? finding.message ?? finding.file ?? finding.path ?? `Fix ${index + 1}`}</p><Badge variant="outline" className={tone(finding.severity ?? "low")}>{finding.severity ?? "low"}</Badge></div><p className="mt-2 text-sm leading-6 text-muted-foreground">{finding.fix ?? finding.recommendation ?? finding.suggestion}</p>{finding.file || finding.path ? <p className="mt-3 truncate font-mono text-xs text-emerald-400/80">{finding.file ?? finding.path}{finding.line ? `:${finding.line}` : ""}</p> : null}</div>)}</CardContent></Card> : null}
 
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <Card className="border-border bg-card">
@@ -309,7 +309,7 @@ export function ReportDetailClient({ repo }: { repo: string }) {
               </p>
             ) : (
               findings.map((finding, index) => (
-                <div key={`${finding.title ?? finding.path ?? "finding"}-${index}`} className="rounded-2xl border border-border bg-background p-4">
+                <div key={`${finding.title ?? finding.path ?? "finding"}-${index}`} className="rounded-2xl border border-border bg-card p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -359,7 +359,7 @@ export function ReportDetailClient({ repo }: { repo: string }) {
           </CardHeader>
           <CardContent className="space-y-3">
             {history.map((scan) => (
-              <div key={`${scan.repo}-${scan.created_at}`} className="rounded-2xl border border-border bg-background p-4">
+              <div key={`${scan.repo}-${scan.created_at}`} className="rounded-2xl border border-border bg-card p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-foreground">

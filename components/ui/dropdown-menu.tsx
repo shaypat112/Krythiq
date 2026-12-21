@@ -19,7 +19,7 @@ function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         className={cn(
-          "z-50 min-w-[12rem] overflow-hidden rounded-md border border-zinc-800/70 bg-zinc-950 p-1 text-zinc-200 shadow-lg",
+          "z-50 min-w-[12rem] overflow-hidden rounded-md border border-white/10 bg-popover p-1 text-zinc-200 shadow-lg",
           className,
         )}
         {...props}
@@ -39,7 +39,7 @@ function DropdownMenuItem({
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
-        "relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none focus:bg-zinc-800 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none focus:bg-white/10 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         inset && "pl-8",
         className,
       )}
@@ -75,7 +75,7 @@ function DropdownMenuSeparator({
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-zinc-800", className)}
+      className={cn("-mx-1 my-1 h-px bg-white/10", className)}
       {...props}
     />
   );

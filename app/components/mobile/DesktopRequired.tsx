@@ -15,7 +15,7 @@ export function DesktopRequired({
 
   return (
     <>
-      <section className="relative grid min-h-dvh overflow-hidden bg-background px-5 py-10 md:hidden">
+      <section className="relative grid min-h-dvh overflow-hidden bg-transparent px-5 py-10 md:hidden">
         <div className="relative mx-auto flex w-full max-w-sm flex-col justify-center">
           <div className="mb-8 flex items-center gap-2 text-sm font-semibold">
             <BrandLogo className="h-8 w-8 rounded-xl" priority />

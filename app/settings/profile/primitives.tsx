@@ -31,7 +31,9 @@ export function Toggle({
         )}
       </div>
       <button
+        type="button"
         role="switch"
+        aria-label={label}
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={cn(
@@ -80,8 +82,8 @@ export function StyledInput(props: React.ComponentProps<typeof Input>) {
     <Input
       {...props}
       className={cn(
-        "h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground",
-        "placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:ring-0",
+        "h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground",
+        "placeholder:text-muted-foreground focus:border-ring focus:bg-white/[0.06] focus:ring-0",
         "transition-colors",
         props.className,
       )}
@@ -105,7 +107,7 @@ export function StyledSelect({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={cn(
-        "h-9 w-full cursor-pointer appearance-none rounded-lg border border-border bg-background px-3 text-sm text-foreground",
+        "h-9 w-full cursor-pointer appearance-none rounded-lg border border-border bg-card px-3 text-sm text-foreground",
         "focus:border-ring focus:outline-none focus:ring-0 transition-colors",
       )}
     >
@@ -128,7 +130,7 @@ export function SectionCard({
   className?: string;
 }) {
   return (
-    <section className={cn("border-b border-border pb-8", className)}>
+    <section className={cn("rounded-2xl bg-card p-5 sm:p-6", className)}>
       <div className="pb-5">
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         {description && (
@@ -187,7 +189,7 @@ export function GhostButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-muted-foreground transition-colors",
+        "flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-muted-foreground transition-colors",
         "hover:bg-muted hover:text-foreground",
         "disabled:cursor-not-allowed disabled:opacity-40",
         className,

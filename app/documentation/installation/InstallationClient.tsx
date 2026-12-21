@@ -28,13 +28,13 @@ function Step({
           className={cn(
             "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0",
             done
-              ? "bg-zinc-800/60 text-zinc-200 border border-zinc-700/70"
-              : "bg-zinc-800 text-white border border-zinc-700",
+              ? "bg-white/[0.08]/60 text-zinc-200 border border-white/15/70"
+              : "bg-white/[0.08] text-white border border-white/15",
           )}
         >
           {done ? <CheckCircle2 size={16} /> : number}
         </div>
-        <div className="w-px flex-1 bg-zinc-800 mt-3 mb-1" />
+        <div className="w-px flex-1 bg-white/[0.08] mt-3 mb-1" />
       </div>
       <div className="pb-10 flex-1 min-w-0">
         <h3 className="text-white font-semibold mb-3 mt-1">{title}</h3>
@@ -80,7 +80,7 @@ export default function InstallationPage() {
       </div>
 
       {/* Prerequisites */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-5 space-y-3">
+      <div className="rounded-xl border border-white/10 bg-card p-5 space-y-3">
         <h2 className="text-sm font-bold text-white">Prerequisites</h2>
         <ul className="space-y-2">
           {[
@@ -90,7 +90,7 @@ export default function InstallationPage() {
             <li key={req.label} className="flex items-center gap-3 text-sm">
               <CheckCircle2 size={14} className="text-zinc-300 shrink-0" />
               <span className="text-zinc-300">{req.label}</span>
-              <code className="ml-auto text-xs font-mono text-zinc-500 bg-zinc-800 px-2 py-0.5 rounded hidden sm:block">
+              <code className="ml-auto text-xs font-mono text-zinc-500 bg-white/[0.08] px-2 py-0.5 rounded hidden sm:block">
                 {req.check}
               </code>
             </li>
@@ -105,7 +105,7 @@ export default function InstallationPage() {
             Choose your preferred package manager:
           </p>
           {/* Package manager tabs */}
-          <div className="flex gap-1 mb-3 p-1 bg-zinc-900 border border-zinc-800 rounded-lg w-fit">
+          <div className="flex gap-1 mb-3 p-1 bg-white/[0.06] border border-white/10 rounded-lg w-fit">
             {packageManagers.map((p) => (
               <button
                 key={p.id}
@@ -113,7 +113,7 @@ export default function InstallationPage() {
                 className={cn(
                   "px-3 py-1 rounded-md text-xs font-mono font-medium transition-all",
                   pm === p.id
-                    ? "bg-zinc-700 text-white"
+                    ? "bg-white/10 text-white"
                     : "text-zinc-500 hover:text-zinc-300",
                 )}
               >
@@ -129,7 +129,7 @@ export default function InstallationPage() {
             Confirm krythiq was installed correctly:
           </p>
           <CodeBlock code="krythiq --version" />
-          <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-950 px-4 py-3 font-mono text-sm text-zinc-500">
+          <div className="mt-3 rounded-lg border border-white/10 bg-card px-4 py-3 font-mono text-sm text-zinc-500">
             <span className="text-zinc-600">→ </span>Your installed version
           </div>
         </Step>
@@ -154,7 +154,7 @@ export default function InstallationPage() {
 
         <div className="flex gap-5">
           <div className="flex flex-col items-center">
-            <div className="w-8 h-8 rounded-full bg-zinc-800/60 border border-zinc-700/70 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full bg-white/[0.08]/60 border border-white/15/70 flex items-center justify-center">
               <CheckCircle2 size={16} className="text-zinc-200" />
             </div>
           </div>
@@ -200,7 +200,7 @@ export default function InstallationPage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/20 p-5 space-y-2">
+        <div className="rounded-xl border border-white/10 bg-card p-5 space-y-2">
           <div className="flex items-center gap-2">
             <Terminal size={14} className="text-zinc-400" />
             <p className="text-sm font-semibold text-white">

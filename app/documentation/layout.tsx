@@ -7,7 +7,7 @@ export default function DocsLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-background text-foreground md:flex">
+    <div className="min-h-screen bg-transparent text-foreground md:flex">
       <aside className="section-sidebar sticky top-24 hidden max-h-[calc(100svh-8rem)] w-64 shrink-0 overflow-y-auto md:block">
         <div className="space-y-8 p-6">
           <Link href="/" className="flex items-center gap-2 text-sm font-semibold tracking-tight">
@@ -182,7 +182,7 @@ export default function DocsLayout({
           ].map(([href, label]) => <Link key={href} href={href} className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">{label}</Link>)}
         </nav>
       </details>
-      <div className="min-w-0 flex-1 bg-background p-5 sm:p-8 md:p-16">
+      <div className="min-w-0 flex-1 bg-transparent p-5 sm:p-8 md:p-16">
         <div className="docs-content mx-auto max-w-4xl">{children}</div>
       </div>
     </div>

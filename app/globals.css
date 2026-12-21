@@ -61,22 +61,22 @@
     color-scheme: dark;
     --background: #000000;
     --foreground: #f2f2f2;
-    --card: #0a0a0a;
+    --card: rgba(255, 255, 255, 0.03);
     --card-foreground: #f2f2f2;
-    --popover: #141414;
+    --popover: rgba(7, 5, 10, 0.48);
     --popover-foreground: #f2f2f2;
     --primary: #ededed;
     --primary-foreground: #090909;
-    --secondary: #191919;
+    --secondary: rgba(255, 255, 255, 0.08);
     --secondary-foreground: #dedede;
-    --muted: #141414;
+    --muted: rgba(255, 255, 255, 0.06);
     --muted-foreground: #a1a1a1;
-    --accent: #202020;
+    --accent: rgba(255, 255, 255, 0.10);
     --accent-foreground: #ffffff;
     --destructive: #ff8996;
     --destructive-foreground: #31141a;
-    --border: #252525;
-    --input: #333333;
+    --border: rgba(255, 255, 255, 0.10);
+    --input: rgba(255, 255, 255, 0.15);
     --ring: #bcbcbc;
     --chart-1: #ededed;
     --chart-2: #73cdb4;
@@ -84,13 +84,13 @@
     --chart-4: #ff8996;
     --chart-5: #858585;
     --radius: 0.75rem;
-    --sidebar: #080808;
+    --sidebar: rgba(255, 255, 255, 0.03);
     --sidebar-foreground: #dedede;
     --sidebar-primary: #ededed;
     --sidebar-primary-foreground: #090909;
-    --sidebar-accent: #202020;
+    --sidebar-accent: rgba(255, 255, 255, 0.08);
     --sidebar-accent-foreground: #ffffff;
-    --sidebar-border: #252525;
+    --sidebar-border: rgba(255, 255, 255, 0.10);
     --sidebar-ring: #bcbcbc;
 }
 
@@ -124,11 +124,31 @@
     }
 }
 
+@layer components {
+    /* The existing shadcn color tokens also cover custom panels across the workspace. */
+    :where(.bg-card, .bg-popover, .bg-sidebar, [data-slot="card"]:not(.bg-transparent)):not(:where(button, a, input, select, textarea, span, svg)),
+    :where([data-slot="table-container"]):not(:where(.bg-card *, [data-slot="card"] *)) {
+        -webkit-backdrop-filter: blur(20px);
+        backdrop-filter: blur(20px);
+        border: 1px solid var(--border);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    :where([data-slot="table-container"]):not(:where(.bg-card *, [data-slot="card"] *)) {
+        background: var(--card);
+        border-radius: 0.75rem;
+    }
+
+    :where(pre):not(:where(.bg-card pre, [data-slot="card"] pre)) {
+        background: rgb(0 0 0 / .2);
+    }
+}
+
 @layer utilities {
     .glass-surface {
         background: rgba(255, 255, 255, 0.03);
-        backdrop-filter: blur(20px);
         -webkit-backdrop-filter: blur(20px);
+        backdrop-filter: blur(20px);
         border: 1px solid rgba(255, 255, 255, 0.1);
         box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.12), 0 8px 32px rgba(0, 0, 0, 0.25);
     }
@@ -287,10 +307,69 @@
     }
 }
 
+/* One fixed ambient layer for every route. The body remains black when it is disabled. */
+html[data-ambient-disabled] .ambient-background { display: none; }
+.ambient-background {
+    --ambient-strength: 1;
+    background-color: #07050a;
+    background-image: radial-gradient(ellipse at 70% 15%, #241637 0%, #100c19 38%, #07050a 78%);
+}
+.ambient-background[data-density="auth"] { --ambient-strength: .65; }
+.ambient-background[data-density="docs"] { --ambient-strength: .4; }
+.ambient-background[data-density="workspace"] { --ambient-strength: .32; }
+.ambient-background:is([data-density="docs"], [data-density="workspace"]) {
+    background-image: radial-gradient(ellipse at 70% 15%, #140d20 0%, #0b0810 45%, #07050a 85%);
+}
+.ambient-background::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 55% 35%, transparent 35%, rgb(7 5 10 / .35) 100%);
+}
+.ambient-shards {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    filter: blur(var(--ambient-blur, 2.4px));
+    opacity: var(--ambient-strength);
+    transition: opacity .35s ease, filter .2s ease;
+}
+.ambient-shard-animation { position: absolute; inset: 0; pointer-events: none; opacity: .55; }
+.ambient-background[data-density="auth"] .ambient-shard-fallback span:nth-child(n+5),
+.ambient-background:is([data-density="docs"], [data-density="workspace"]) .ambient-shard-fallback span:nth-child(n+4) { display: none; }
+/* Static faceted shards keep the original purple motif on devices without WebGPU. */
+.ambient-shard-fallback {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity .6s ease;
+}
+.ambient-shard-fallback[data-ready="true"] { opacity: 0; }
+.ambient-shard-fallback span {
+  position: absolute;
+  width: var(--shard-width);
+  height: var(--shard-height);
+  left: var(--shard-x);
+  top: var(--shard-y);
+  transform: rotate(var(--shard-angle));
+  clip-path: polygon(48% 0, 100% 86%, 17% 100%, 0 59%);
+  background: conic-gradient(from 18deg at 48% 58%, rgb(166 103 242 / .17), rgb(109 63 180 / .05) 25%, rgb(194 143 255 / .25) 25.3%, rgb(101 51 167 / .12) 59%, rgb(183 130 249 / .04) 59.3%, rgb(181 126 246 / .24));
+}
+.ambient-shard-fallback span:nth-child(1) { --shard-width: 23vw; --shard-height: 38vh; --shard-x: 68%; --shard-y: 9%; --shard-angle: 23deg; }
+.ambient-shard-fallback span:nth-child(2) { --shard-width: 18vw; --shard-height: 30vh; --shard-x: 84%; --shard-y: 52%; --shard-angle: -35deg; }
+.ambient-shard-fallback span:nth-child(3) { --shard-width: 11vw; --shard-height: 18vh; --shard-x: 54%; --shard-y: 48%; --shard-angle: 65deg; }
+.ambient-shard-fallback span:nth-child(4) { --shard-width: 16vw; --shard-height: 28vh; --shard-x: 5%; --shard-y: 73%; --shard-angle: -22deg; opacity: .55; }
+.ambient-shard-fallback span:nth-child(5) { --shard-width: 8vw; --shard-height: 15vh; --shard-x: 41%; --shard-y: 8%; --shard-angle: 41deg; opacity: .6; }
+.ambient-shard-fallback span:nth-child(6) { --shard-width: 13vw; --shard-height: 23vh; --shard-x: 63%; --shard-y: 84%; --shard-angle: -50deg; opacity: .7; }
+
 /* Shared workspace structure; page-specific content keeps its own layout. */
 .workspace-header {
-    background: color-mix(in srgb, var(--background) 88%, transparent);
-    backdrop-filter: blur(20px) saturate(140%);
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(20px) saturate(120%);
+    backdrop-filter: blur(20px) saturate(120%);
 }
 .workspace-navigation a {
     display: inline-flex;
@@ -312,7 +391,10 @@
     border-radius: 1rem;
     background: var(--sidebar);
     padding: 1rem .75rem;
-    border: 0;
+    border: 1px solid var(--sidebar-border);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .section-sidebar nav a { min-height: 2.75rem; }
 .section-sidebar nav a[aria-current="page"] {
@@ -321,9 +403,13 @@
     font-weight: 500;
 }
 @media (prefers-reduced-transparency: reduce) {
+    :root, .dark { --card: #0a0a0a; --sidebar: #080808; --popover: #141414; }
+
     .workspace-header { background: var(--background); backdrop-filter: none; }
+    .ambient-background { display: none; }
 }
 @media (prefers-contrast: more) {
     :root, .dark { --muted-foreground: #c8c8c8; --border: #808080; }
+    .ambient-background { display: none; }
     .workspace-header { background: var(--background); backdrop-filter: none; }
 }

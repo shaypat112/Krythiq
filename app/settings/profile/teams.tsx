@@ -432,7 +432,7 @@ export function TeamsSection() {
           {/* Selected team panel */}
           {selectedTeamId && (
             <div className="space-y-4 rounded-lg border border-white/[0.07] bg-white/[0.02] p-4">
-              <div className="rounded-lg border border-border bg-background px-3 py-3 text-xs text-muted-foreground">
+              <div className="rounded-lg border border-border bg-card px-3 py-3 text-xs text-muted-foreground">
                 Team role:{" "}
                 <strong className="text-foreground">
                   {admin.isAdmin && selectedTeam?.role !== "owner" && selectedTeam?.role !== "admin"
@@ -513,7 +513,7 @@ export function TeamsSection() {
                       </button>
                     </div>
                     {userSearch.trim().length >= 2 ? (
-                      <div className="overflow-hidden rounded-lg border border-border bg-background" role="listbox" aria-label="Matching Krythiq users">
+                      <div className="overflow-hidden rounded-lg border border-border bg-card" role="listbox" aria-label="Matching Krythiq users">
                         {loadingPlatformUsers ? (
                           <p className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Searching…</p>
                         ) : availablePlatformUsers.length ? availablePlatformUsers.map((user) => (

@@ -300,7 +300,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isMarketingRoute) {
     return (
-      <div className="min-h-screen bg-background text-foreground transition-colors">
+      <div className="min-h-screen bg-transparent text-foreground transition-colors">
         <main>{children}</main>
         <SiteFooter />
       </div>
@@ -309,7 +309,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading && !isPublicRoute) {
     return (
-      <div className="grid min-h-screen place-items-center bg-background" role="status" aria-label="Loading account">
+      <div className="grid min-h-screen place-items-center bg-transparent" role="status" aria-label="Loading account">
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-muted border-t-foreground" />
           Loading your workspace…
@@ -319,16 +319,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   if (!user && !isPublicRoute) {
-    return <div className="min-h-screen bg-background" />;
+    return <div className="min-h-screen bg-transparent" />;
   }
 
   return (
     <DesktopRequired enabled={!isPublicRoute}>
-    <div className="min-h-screen bg-background text-foreground transition-colors">
+    <div className="min-h-screen bg-transparent text-foreground transition-colors">
       <a href="#main-content" className="sr-only z-[100] rounded-md bg-foreground px-4 py-2 text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
-      <header className="workspace-header sticky top-0 z-40 border-b border-border/60">
+      <header className="workspace-header sticky top-0 z-40 border-b border-white/[0.08] bg-transparent">
         <div className="mx-auto max-w-[1600px] px-4 py-3 sm:px-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -388,7 +388,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   </Tooltip>
                   <DropdownMenuContent
                     align="end"
-                    className="w-72 bg-card text-foreground"
+                    className="w-72 bg-popover text-foreground"
                   >
                     <DropdownMenuLabel>Notifications</DropdownMenuLabel>
                     <DropdownMenuSeparator />
@@ -464,7 +464,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   </Tooltip>
                   <DropdownMenuContent
                     align="end"
-                    className="bg-card text-foreground"
+                    className="bg-popover text-foreground"
                   >
                     <DropdownMenuLabel>{displayName}</DropdownMenuLabel>
                     <DropdownMenuSeparator />

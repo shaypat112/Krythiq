@@ -75,7 +75,7 @@ export function RepositoryConnections() {
         <p className="mt-1 text-xs text-muted-foreground">Search repositories available to the GitHub account currently connected to Krythiq.</p>
       </div>
       <div>
-        <div className="overflow-hidden rounded-xl border border-border bg-background shadow-lg shadow-black/5">
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-lg shadow-black/5">
           <div className="flex items-center gap-3 border-b border-border p-3">
             <Search className="size-5 shrink-0 text-muted-foreground" />
             <Input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your connected GitHub repositories…" className="h-10 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0" />

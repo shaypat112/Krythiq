@@ -155,24 +155,24 @@ export function NotificationsSection() {
           <span className="text-xs text-muted-foreground">Page {notificationPage} · up to 50 per page</span>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-100 shadow-sm">
+        <div className="overflow-hidden rounded-xl border border-white/10 bg-card text-zinc-100 shadow-sm">
           <Table className="table-fixed">
-            <TableHeader className="bg-zinc-900/80 [&_tr]:border-zinc-800">
-              <TableRow className="border-zinc-800 hover:bg-zinc-900/80">
+            <TableHeader className="bg-white/[0.06] [&_tr]:border-white/10">
+              <TableRow className="border-white/10 hover:bg-white/[0.06]">
                 <TableHead className="w-[46%] px-4 text-zinc-400">Notification</TableHead>
                 <TableHead className="w-[18%] px-4 text-zinc-400">Status</TableHead>
                 <TableHead className="w-[36%] px-4 text-zinc-400">Timestamp</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {notificationLoading ? <TableRow className="border-zinc-800 hover:bg-transparent"><TableCell colSpan={3} className="h-28 text-center text-zinc-400"><span className="inline-flex items-center gap-2"><Loader2 className="size-4 animate-spin" />Loading notification history…</span></TableCell></TableRow> : notificationError ? <TableRow className="border-zinc-800 hover:bg-transparent"><TableCell colSpan={3} className="h-28 whitespace-normal px-4 text-center text-red-400">{notificationError}</TableCell></TableRow> : notifications.length ? notifications.map((item) => {
+              {notificationLoading ? <TableRow className="border-white/10 hover:bg-transparent"><TableCell colSpan={3} className="h-28 text-center text-zinc-400"><span className="inline-flex items-center gap-2"><Loader2 className="size-4 animate-spin" />Loading notification history…</span></TableCell></TableRow> : notificationError ? <TableRow className="border-white/10 hover:bg-transparent"><TableCell colSpan={3} className="h-28 whitespace-normal px-4 text-center text-red-400">{notificationError}</TableCell></TableRow> : notifications.length ? notifications.map((item) => {
                 const label = events.find((event) => event.id === item.type)?.label ?? item.type.split(".").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
-                return <TableRow key={item.id} className="border-zinc-800 hover:bg-zinc-900/60">
+                return <TableRow key={item.id} className="border-white/10 hover:bg-white/[0.04]">
                   <TableCell className="whitespace-normal px-4 py-3"><p className="font-medium text-zinc-100">{label}</p><p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-400">{notificationDetail(item)}</p></TableCell>
-                  <TableCell className="px-4 py-3"><Badge variant="outline" className={item.read_at ? "border-zinc-700 text-zinc-400" : "border-sky-500/40 bg-sky-500/10 text-sky-300"}>{item.read_at ? "Read" : "Unread"}</Badge></TableCell>
+                  <TableCell className="px-4 py-3"><Badge variant="outline" className={item.read_at ? "border-white/15 text-zinc-400" : "border-sky-500/40 bg-sky-500/10 text-sky-300"}>{item.read_at ? "Read" : "Unread"}</Badge></TableCell>
                   <TableCell className="whitespace-normal px-4 py-3"><time dateTime={item.created_at} className="text-sm text-zinc-200">{new Date(item.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time><p className="mt-1 text-xs text-zinc-500">{new Date(item.created_at).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</p></TableCell>
                 </TableRow>;
-              }) : <TableRow className="border-zinc-800 hover:bg-transparent"><TableCell colSpan={3} className="h-28 text-center text-zinc-400">No notifications have been recorded yet.</TableCell></TableRow>}
+              }) : <TableRow className="border-white/10 hover:bg-transparent"><TableCell colSpan={3} className="h-28 text-center text-zinc-400">No notifications have been recorded yet.</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
