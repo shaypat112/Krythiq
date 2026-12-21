@@ -1,6 +1,6 @@
-import { open } from "node:fs/promises";
+import { readRegularFile } from "../utils/read-file.js";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import inquirer from "inquirer";
 import stripAnsi from "strip-ansi";
 import { requestDashboardAi } from "../utils/dashboard.js";
@@ -8,18 +8,11 @@ import { requestDashboardAi } from "../utils/dashboard.js";
 type Options = { yes?: boolean; json?: boolean; requestId?: string; file?: string[] };
 
 async function readContext(filename: string, maxBytes: number) {
-  const handle = await open(filename, "r");
-  try {
-    const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > maxBytes) throw new Error(`${filename}: select a text file of at most ${maxBytes} bytes.`);
-    // Bound the read even if the file grows after stat.
-    const buffer = Buffer.alloc(maxBytes + 1);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    if (bytesRead > maxBytes || buffer.subarray(0, bytesRead).includes(0)) throw new Error(`${filename}: file is too large or binary.`);
-    const content = new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, bytesRead));
-    if (!content.trim()) throw new Error(`${filename}: file is empty.`);
-    return { path: path.basename(filename), content };
-  } finally { await handle.close(); }
+  const buffer = await readRegularFile(filename, maxBytes);
+  if (buffer.includes(0)) throw new Error(`${filename}: select a text file.`);
+  const content = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  if (!content.trim()) throw new Error(`${filename}: file is empty.`);
+  return { path: path.basename(filename), content };
 }
 
 async function execute(action: "security-analysis" | "ask-codebase", payload: Record<string, unknown>, files: string[], cost: number, options: Options) {
@@ -30,7 +23,7 @@ async function execute(action: "security-analysis" | "ask-codebase", payload: Re
   }
   // Bind retries to the exact action and payload so a reused key cannot return another file's result.
   const digest = createHash("sha256").update(JSON.stringify({ action, payload })).digest("hex").slice(0, 32);
-  const seed = options.requestId ?? `${Date.now()}`;
+  const seed = options.requestId ?? randomUUID();
   if (!/^[A-Za-z0-9:_-]{1,80}$/.test(seed)) throw new Error("--request-id must contain 1–80 letters, digits, colons, underscores or hyphens.");
   const key = `cli:${seed}:${digest}`;
   console.error(`Request ID: ${seed}. Retry the identical command with --request-id ${seed} if the response is interrupted.`);

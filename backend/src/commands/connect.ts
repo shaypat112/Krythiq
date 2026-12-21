@@ -7,8 +7,8 @@ import { dashboardUrl, disconnectDashboardConnection, loadDashboardAccount, refr
 type ConnectOptions = { disconnect?: boolean; status?: boolean; browser?: boolean; refresh?: boolean; name?: string };
 
 function openBrowser(url: string) {
-  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "rundll32.exe" : "xdg-open";
+  const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url];
   const child = spawn(command, args, { detached: true, stdio: "ignore" });
   child.unref();
   child.on("error", () => undefined);
@@ -47,10 +47,10 @@ export async function connectCommand(options: ConnectOptions) {
     const response = await fetch(`${baseUrl}/api/cli/device`, { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionVersion: 2, name: options.name?.trim().slice(0, 100) || hostname() }), signal: AbortSignal.timeout(15_000) });
     const payload = await response.json().catch(() => ({})) as { deviceCode?: string; userCode?: string; verificationUrl?: string; interval?: number; expiresIn?: number; error?: string };
     if (!response.ok || !payload.deviceCode || !payload.userCode || !payload.verificationUrl) throw new Error(payload.error || `Dashboard returned HTTP ${response.status}.`);
-    spinner.stop();
-    console.log(`\n${chalk.bold("Connect Krythiq CLI")}\n\n  Code: ${chalk.cyan.bold(payload.userCode)}\n  Open: ${chalk.underline(payload.verificationUrl)}\n`);
     const verification = new URL(payload.verificationUrl);
-    if (verification.origin !== baseUrl || verification.pathname !== "/cli/connect" || verification.searchParams.get("code") !== payload.userCode) throw new Error("Dashboard returned an unexpected verification URL.");
+    if (verification.username || verification.password || verification.origin !== baseUrl || verification.pathname !== "/cli/connect" || verification.searchParams.get("code") !== payload.userCode) throw new Error("Dashboard returned an unexpected verification URL.");
+    spinner.stop();
+    console.log(`\n${chalk.bold("Connect Krythiq CLI")}\n\n  Code: ${chalk.cyan.bold(payload.userCode)}\n  Open: ${chalk.underline(verification.href)}\n`);
     if (options.browser !== false) openBrowser(`${baseUrl}/cli/connect?code=${encodeURIComponent(payload.userCode)}`);
     waiting = ora("Waiting for approval in your browser...").start();
     const deadline = Date.now() + (Math.min(600, Math.max(1, payload.expiresIn ?? 600))) * 1000;

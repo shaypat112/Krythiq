@@ -159,7 +159,7 @@ Custom rules are regular expressions evaluated against each discovered file:
 }
 ```
 
-Default ignores are `node_modules/**`, `.git/**`, `.next/**`, `dist/**`, `build/**`, and `**/*.min.js`. Krythiq does not parse `.gitignore`.
+Default ignores are `node_modules/**`, `.git/**`, `.next/**`, `dist/**`, `build/**`, and `**/*.min.js`. Custom ignore patterns apply to both local rules and Semgrep. Krythiq does not parse `.gitignore` for its local rules. Local rule reads skip linked files, files outside the scan directory, and files larger than 2 MiB; skipped files are reported.
 
 ### Save and convert local reports
 
@@ -243,7 +243,7 @@ Environment overrides: `KRYTHIQ_TRACE_MODEL`, `KRYTHIQ_MODEL`, or `ANTHROPIC_MOD
 
 - No auto-fix, watch mode, AI-code detection, git blame, architecture analysis, caching, background daemon, HTTP API, or HTML report is implemented in this package.
 - Custom regular expressions are trusted project configuration; review them before running because JavaScript regex evaluation has no per-rule timeout.
-- Semgrep's `auto` rules may download configuration and send scan metadata according to Semgrep's own behavior.
+- Semgrep's `auto` rules may download configuration. Krythiq disables Semgrep metrics and forwards configured exclusions.
 - AI and Supabase integrations require network access and user-provided third-party credentials.
 
 ## Troubleshooting and security

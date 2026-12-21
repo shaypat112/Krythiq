@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { pathToFileURL } from "url";
 import { createRequire } from "module";
+import { readRegularFile } from "./utils/read-file.js";
 
 export interface KrythiqConfig {
   model?: string;
@@ -53,7 +54,9 @@ export async function loadConfig(cwd: string = process.cwd()): Promise<LoadedCon
 
   try {
     const config = await importConfig(found);
-    return { config: config ?? {}, source: found, warnings };
+    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a config object.");
+    if (config.scan?.ignore !== undefined && (!Array.isArray(config.scan.ignore) || config.scan.ignore.some(item => typeof item !== "string"))) throw new Error("scan.ignore must be an array of strings.");
+    return { config, source: found, warnings };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     warnings.push(
@@ -65,7 +68,7 @@ export async function loadConfig(cwd: string = process.cwd()): Promise<LoadedCon
 
 async function importConfig(filePath: string): Promise<KrythiqConfig | undefined> {
   if (filePath.endsWith(".json")) {
-    const raw = await fs.readFile(filePath, "utf8");
+    const raw = (await readRegularFile(filePath, 1024 * 1024)).toString("utf8");
     return JSON.parse(raw);
   }
 

@@ -199,3 +199,30 @@ test("dashboard save failures stay on stderr without corrupting JSON evidence", 
   assert.equal(JSON.parse(result.stdout).findings.length, 1);
   assert.match(result.stderr, /Scan was not saved/);
 });
+
+test("local rules do not follow symlinked files outside the scan directory", { skip: process.platform === "win32" }, async () => {
+  const root = await scanFixture();
+  const outside = await mkdtemp(path.join(tmpdir(), "krythiq-outside-"));
+  await writeFile(path.join(outside, "private.js"), "dangerousFunction();");
+  await symlink(path.join(outside, "private.js"), path.join(root, "linked.js"));
+  const result = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).findings.map(f => f.file), ["sample.js"]);
+});
+
+test("Semgrep receives configured exclusions and normalizes its severity", { skip: process.platform === "win32" }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "krythiq-semgrep-"));
+  const bin = await mkdtemp(path.join(tmpdir(), "krythiq-engine-"));
+  await writeFile(path.join(root, "krythiq.config.json"), JSON.stringify({ scan: { ignore: ["postgres/**"] } }));
+  const executable = path.join(bin, "semgrep");
+  await writeFile(executable, "#!/usr/bin/env node\n" +
+    "if (!process.argv.includes('--exclude=postgres/**')) process.exit(9);\n" +
+    "console.log(JSON.stringify({results:[{check_id:'rule',path:'sample.js',start:{line:1},extra:{severity:'ERROR',message:'Unsafe'}}]}));\n", { mode: 0o700 });
+  const result = spawnSync(process.execPath, [cli, "scan", ".", "--no-audit", "--format", "json", "--ci"], {
+    cwd: root, encoding: "utf8", env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, NO_COLOR: "1", NO_UPDATE_NOTIFIER: "1" },
+  });
+  assert.equal(result.status, 1, result.stderr);
+  const [finding] = JSON.parse(result.stdout).findings;
+  assert.equal(finding.severity, "high");
+  assert.equal(finding.file, "sample.js");
+});

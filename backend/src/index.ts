@@ -14,5 +14,8 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  void runCli();
+  void runCli().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : "Krythiq command failed.");
+    process.exitCode = 1;
+  });
 }

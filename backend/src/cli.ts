@@ -13,7 +13,7 @@ import { reviewCommand, askCommand } from "./commands/ai.js";
 import { tokenCommand } from "./commands/token.js";
 import { checkUpdate } from "./utils/update.js";
 
-export function runCli() {
+export async function runCli() {
   const require = createRequire(import.meta.url);
   const pkg = require("../package.json");
 
@@ -141,7 +141,7 @@ export function runCli() {
     process.exit(1);
   });
 
-  program.parse(process.argv);
+  await program.parseAsync(process.argv);
 
   // Show help if no args
   if (!process.argv.slice(2).length) {

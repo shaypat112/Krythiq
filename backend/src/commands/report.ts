@@ -1,4 +1,4 @@
-import fs from "fs/promises";
+import { readRegularFile } from "../utils/read-file.js";
 import { parseScanReport, renderReport, exceedsThreshold, SEVERITY_SCORE, type Severity, type ReportFormat } from "../lib/scan-report.js";
 import { writeReport } from "../utils/report-file.js";
 
@@ -13,13 +13,7 @@ interface ReportOptions {
 
 export async function reportCommand(file: string, options: ReportOptions) {
   try {
-    const handle = await fs.open(file, "r");
-    let raw: string;
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > 20 * 1024 * 1024) throw new Error("Report must be a regular JSON file no larger than 20 MiB.");
-      raw = await handle.readFile("utf8");
-    } finally { await handle.close(); }
+    const raw = (await readRegularFile(file, 20 * 1024 * 1024)).toString("utf8");
     const report = parseScanReport(JSON.parse(raw));
     const findings = report.findings.filter(f => SEVERITY_SCORE[f.severity] >= SEVERITY_SCORE[options.minSeverity]);
     const output = renderReport(findings, options.format, report.aiSummary);

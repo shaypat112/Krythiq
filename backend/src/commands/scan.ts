@@ -10,6 +10,7 @@ import { summarizeFindings as mistralSummarizeFindings } from "../lib/mistral";
 import { renderReport, exceedsThreshold, SEVERITY_SCORE, type Finding, type Severity, type ReportFormat } from "../lib/scan-report.js";
 import { writeReport } from "../utils/report-file.js";
 import { loadConfig } from "../config.js";
+import { readRegularFile } from "../utils/read-file.js";
 import { publishDashboardScan } from "../utils/dashboard.js";
 
 const execFileAsync = promisify(execFile);
@@ -113,12 +114,12 @@ export async function scanCommand(
 
   const files = await discoverFiles(resolved, ignore);
 
-  const rulesFindings = await scanFiles(files, {
+  const rulesFindings = await scanFiles(resolved, files, {
     ...options,
     aiModel,
     extraPatterns: rules.patterns,
   });
-  const engineResult = await runSecurityEngines(resolved, options);
+  const engineResult = await runSecurityEngines(resolved, options, ignore);
   for (const warning of engineResult.warnings) console.error(chalk.yellow(warning));
   const findings = [...rulesFindings, ...engineResult.findings];
 
@@ -153,7 +154,7 @@ export async function scanCommand(
   }
 
   if (publishEnabled) {
-    await publishScanSummary(deduped);
+    await publishScanSummary(deduped, { repoOverride: await inferRepoSlug(resolved) });
   }
 
   if (options.ci && exceedsThreshold(deduped, options.failOn)) process.exitCode = 1;
@@ -165,7 +166,9 @@ async function discoverFiles(root: string, ignore: string[]) {
   const files = await glob("**/*.{ts,tsx,js,jsx,py,go,rs,java,cs,php}", {
     cwd: root,
     ignore,
-    absolute: true
+    absolute: true,
+    nodir: true,
+    follow: false
   });
 
   spinner.succeed(`Found ${chalk.cyan(files.length)} files`);
@@ -174,6 +177,7 @@ async function discoverFiles(root: string, ignore: string[]) {
 }
 
 async function scanFiles(
+  root: string,
   files: string[],
   options: ScanOptions & { extraPatterns?: PatternCheck[] }
 ) {
@@ -183,6 +187,8 @@ async function scanFiles(
   const checks = options.extraPatterns ?? [];
 
   let index = 0;
+  let skipped = 0;
+  const canonicalRoot = await fs.realpath(root);
 
   for (const file of files) {
     index++;
@@ -192,15 +198,21 @@ async function scanFiles(
     let content: string;
 
     try {
-      content = await fs.readFile(file, "utf8");
+      const relative = path.relative(canonicalRoot, await fs.realpath(file));
+      if (!(await fs.lstat(file)).isFile() || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+        skipped++;
+        continue;
+      }
+      content = (await readRegularFile(file, 2 * 1024 * 1024, true)).toString("utf8");
     } catch {
+      skipped++;
       continue;
     }
 
     const lines = content.split("\n");
 
     for (const check of checks) {
-      const matches = [...content.matchAll(check.pattern)];
+      const matches = content.matchAll(check.pattern);
 
       for (const match of matches) {
         const line = content.slice(0, match.index).split("\n").length;
@@ -221,19 +233,20 @@ async function scanFiles(
 
   }
 
-  spinner.succeed(`Scanned ${files.length} files`);
+  spinner.succeed(`Scanned ${files.length - skipped} files`);
+  if (skipped) console.error(`Local rules skipped ${skipped} unreadable, linked, or oversized file(s).`);
 
   return findings;
 }
 
-async function runSecurityEngines(root: string, options: ScanOptions): Promise<{ findings: Finding[]; warnings: string[] }> {
-  const [semgrep, npmAudit] = await Promise.all([options.semgrep === false ? { findings: [], warnings: [] } : runSemgrep(root), options.audit === false ? { findings: [], warnings: [] } : runNpmAudit(root)]);
+async function runSecurityEngines(root: string, options: ScanOptions, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[] }> {
+  const [semgrep, npmAudit] = await Promise.all([options.semgrep === false ? { findings: [], warnings: [] } : runSemgrep(root, ignore), options.audit === false ? { findings: [], warnings: [] } : runNpmAudit(root)]);
   return { findings: [...semgrep.findings, ...npmAudit.findings], warnings: [...semgrep.warnings, ...npmAudit.warnings] };
 }
 
-async function runSemgrep(root: string): Promise<{ findings: Finding[]; warnings: string[] }> {
+async function runSemgrep(root: string, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[] }> {
   try {
-    const { stdout } = await execFileAsync("semgrep", ["scan", "--config", "auto", "--json", "--quiet", root], { maxBuffer: 20 * 1024 * 1024, timeout: 120_000 });
+    const { stdout } = await execFileAsync("semgrep", ["scan", "--config", "auto", "--json", "--quiet", "--metrics", "off", ...ignore.map(pattern => `--exclude=${pattern}`), "."], { cwd: root, maxBuffer: 20 * 1024 * 1024, timeout: 120_000 });
     return parseSemgrep(stdout, root);
   } catch (error) {
     const output = typeof error === "object" && error && "stdout" in error ? String((error as { stdout?: unknown }).stdout ?? "") : "";
@@ -244,12 +257,13 @@ async function runSemgrep(root: string): Promise<{ findings: Finding[]; warnings
 
 function parseSemgrep(output: string, root: string): { findings: Finding[]; warnings: string[] } {
   try {
-    const payload = JSON.parse(output) as { results?: Array<{ check_id?: string; path?: string; start?: { line?: number }; extra?: { severity?: string; message?: string; lines?: string; metadata?: { confidence?: string; remediation?: string } } }> };
-    const findings = (payload.results ?? []).map((result): Finding => {
+    const payload = JSON.parse(output) as { errors?: unknown[]; results?: Array<{ check_id?: string; path?: string; start?: { line?: number }; extra?: { severity?: string; message?: string; lines?: string; metadata?: { confidence?: string; remediation?: string } } }> };
+    if (!Array.isArray(payload.results)) return { findings: [], warnings: ["Semgrep did not return scan results; code checks were incomplete."] };
+    const findings = payload.results.map((result): Finding => {
       const severity = normalizeSeverity(result.extra?.severity);
-      return { file: path.relative(process.cwd(), result.path ?? root), line: result.start?.line ?? 1, severity, score: SEVERITY_SCORE[severity], type: result.check_id ?? "SEMGREP", message: result.extra?.message ?? "Semgrep finding", snippet: result.extra?.lines?.trim(), suggestion: result.extra?.metadata?.remediation, source: "semgrep" };
+      return { file: path.relative(process.cwd(), path.resolve(root, result.path ?? ".")), line: result.start?.line ?? 1, severity, score: SEVERITY_SCORE[severity], type: result.check_id ?? "SEMGREP", message: result.extra?.message ?? "Semgrep finding", snippet: result.extra?.lines?.trim(), suggestion: result.extra?.metadata?.remediation, source: "semgrep" };
     });
-    return { findings, warnings: [] };
+    return { findings, warnings: payload.errors?.length ? ["Semgrep reported scan errors; some code checks may be incomplete."] : [] };
   } catch { return { findings: [], warnings: ["Semgrep returned unreadable output; no Semgrep findings were accepted."] }; }
 }
 
@@ -267,8 +281,9 @@ async function runNpmAudit(root: string): Promise<{ findings: Finding[]; warning
 
 function parseNpmAudit(output: string): { findings: Finding[]; warnings: string[] } {
   try {
-    const payload = JSON.parse(output) as { vulnerabilities?: Record<string, { severity?: string; via?: Array<{ title?: string; url?: string }> }> };
-    const findings = Object.entries(payload.vulnerabilities ?? {}).map(([name, vulnerability]): Finding => {
+    const payload = JSON.parse(output) as { error?: unknown; vulnerabilities?: Record<string, { severity?: string; via?: Array<{ title?: string; url?: string }> }> };
+    if (payload.error || !payload.vulnerabilities) return { findings: [], warnings: ["npm audit did not return vulnerability results; dependency checks were incomplete."] };
+    const findings = Object.entries(payload.vulnerabilities).map(([name, vulnerability]): Finding => {
       const severity = normalizeSeverity(vulnerability.severity);
       const advisory = vulnerability.via?.find((item) => typeof item === "object");
       return { file: "package-lock.json", line: 1, severity, score: SEVERITY_SCORE[severity], type: `NPM_AUDIT_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`, message: advisory?.title ?? `npm audit reported a vulnerability in ${name}`, suggestion: advisory?.url, source: "npm-audit" };
@@ -278,7 +293,12 @@ function parseNpmAudit(output: string): { findings: Finding[]; warnings: string[
 }
 
 function normalizeSeverity(value?: string): Severity {
-  return value === "critical" || value === "high" || value === "medium" || value === "low" ? value : "medium";
+  switch (value?.toLowerCase()) {
+    case "critical": return "critical";
+    case "high": case "error": return "high";
+    case "low": case "info": return "low";
+    default: return "medium";
+  }
 }
 
 async function defaultRulesPath(cwd: string): Promise<string | undefined> {
@@ -302,7 +322,7 @@ async function loadRules(rulesPath?: string) {
   }
 
   try {
-    const raw = await fs.readFile(absolute, "utf8");
+    const raw = (await readRegularFile(absolute, 1024 * 1024)).toString("utf8");
     const data = JSON.parse(raw) as RulesFile;
     const patterns: PatternCheck[] = [];
 
@@ -329,7 +349,7 @@ async function loadRules(rulesPath?: string) {
 
     return {
       patterns,
-      ignore: data.ignore ?? [],
+      ignore: Array.isArray(data.ignore) ? data.ignore.filter(item => typeof item === "string") : [],
       warnings,
     };
   } catch (err: unknown) {
@@ -387,7 +407,10 @@ async function publishScanSummary(
   const spinner = ora("Publishing scan summary...").start();
 
   try {
-    const res = await fetch(`${supabaseUrl}/rest/v1/scan_history`, {
+    const url = new URL(supabaseUrl);
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) throw new Error("Supabase URL must use HTTPS or local HTTP.");
+    const res = await fetch(new URL("/rest/v1/scan_history", url), {
+      redirect: "error",
       method: "POST",
       headers: {
         apikey: supabaseAnonKey,

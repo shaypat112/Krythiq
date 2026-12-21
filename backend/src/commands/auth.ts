@@ -10,7 +10,7 @@ interface AuthOptions {
 export async function authCommand(options: AuthOptions) {
   let store: Conf<{ apiKey?: string }>;
   try {
-    store = new Conf<{ apiKey?: string }>({ projectName: "krythiq" });
+    store = new Conf<{ apiKey?: string }>({ projectName: "krythiq", configFileMode: 0o600 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(chalk.red(`\nUnable to access the local credential store: ${message}\n`));

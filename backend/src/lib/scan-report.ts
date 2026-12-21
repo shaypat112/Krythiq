@@ -1,4 +1,7 @@
 import chalk from "chalk";
+import stripAnsi from "strip-ansi";
+
+const terminalText = (value: string) => stripAnsi(value).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
 
 export type Severity = "low" | "medium" | "high" | "critical";
 export type ReportFormat = "text" | "json" | "markdown" | "sarif";
@@ -31,12 +34,12 @@ export function renderReport(findings: Finding[], format: ReportFormat, aiSummar
   }
   const tones = { low: chalk.blue, medium: chalk.yellow, high: chalk.red, critical: chalk.bgRed.white };
   const rows = findings.flatMap(f => [
-    `${tones[f.severity](`[${f.severity.toUpperCase()}]`)} ${f.type} (${f.score}) ${f.file}:${f.line}`,
-    `  ${f.message}`,
-    ...(f.snippet ? [`  → ${f.snippet}`] : []),
-    ...(f.suggestion ? [`  fix ${f.suggestion}`] : []), "",
+    `${tones[f.severity](`[${f.severity.toUpperCase()}]`)} ${terminalText(f.type)} (${f.score}) ${terminalText(f.file)}:${f.line}`,
+    `  ${terminalText(f.message)}`,
+    ...(f.snippet ? [`  → ${terminalText(f.snippet)}`] : []),
+    ...(f.suggestion ? [`  fix ${terminalText(f.suggestion)}`] : []), "",
   ]);
-  return [...rows, findings.length ? `${findings.length} issue(s) detected` : "No issues found in the checks that ran.", ...(aiSummary ? ["", "AI summary", aiSummary] : []), ""].join("\n");
+  return [...rows, findings.length ? `${findings.length} issue(s) detected` : "No issues found in the checks that ran.", ...(aiSummary ? ["", "AI summary", terminalText(aiSummary)] : []), ""].join("\n");
 }
 
 export function parseScanReport(value: unknown): { findings: Finding[]; aiSummary: string | null } {
