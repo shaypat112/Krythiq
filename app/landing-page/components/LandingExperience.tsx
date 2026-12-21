@@ -1,41 +1,45 @@
 import Link from "next/link";
-import { ArrowRight, Terminal } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { ReportPreview } from "./ReportPreview";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import SpotlightCard from "@/components/react-bits/SpotlightCard";
+import { LandingCta, LandingGlass } from "./LandingGlass";
+import { TypedHeadline } from "./TypedHeadline";
+import { TerminalPreview } from "./TerminalPreview";
 import styles from "../landing.module.css";
 
 const useCases = [
   {
     title: "Review a release",
-    description: "Scan before you ship. Start with the highest-priority findings and open the files and lines behind each one.",
+    description: "Find the most serious issues before a release, with links to the affected code.",
     href: "/scan",
     action: "Open scan workspace",
   },
   {
     title: "Get oriented in a new repo",
-    description: "See the languages, dependencies, and project structure when you take over a service or join a new team.",
+    description: "Get up to speed on a repository’s languages, dependencies, and structure.",
     href: "/documentation/project-structure",
     action: "Explore repository analysis",
   },
   {
     title: "Summarize scan findings",
-    description: "Use an optional Mistral summary to review findings and prioritize what to address first.",
+    description: "Use an optional summary to decide which findings to fix first.",
     href: "/documentation/ai-detection",
     action: "See AI summaries",
   },
   {
     title: "Debug from the terminal",
-    description: "Use the Krythiq CLI for local scans or wrap a command to get an explanation of a recognized stack trace.",
+    description: "Scan local files or run a command to understand supported stack traces.",
     href: "/documentation/stack-traces",
     action: "See stack trace analysis",
   },
 ];
 
 const steps = [
-  { title: "Choose what to scan", description: "Connect a GitHub repository or upload source files in the scan workspace." },
-  { title: "Run the checks", description: "Krythiq checks your source for security, architecture, and performance issues." },
-  { title: "Review the evidence", description: "Open the report, work through findings by priority, and follow each finding back to the code." },
+  { title: "Choose what to scan", description: "Connect a GitHub repository or upload source files." },
+  { title: "Run the checks", description: "Check for security, architecture, and performance issues." },
+  { title: "Review the evidence", description: "Open the report and follow each finding back to the code." },
 ];
 
 export function LandingExperience() {
@@ -44,13 +48,10 @@ export function LandingExperience() {
       <main id="main-content" className={styles.main}>
         <section className={styles.hero} aria-labelledby="hero-heading">
           <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>Code intelligence &amp; security</p>
-            <h1 id="hero-heading">Find what to fix <span>before you ship.</span></h1>
-            <p className={styles.intro}>Scan your repository for security, architecture, and performance issues. See what to fix first and where to find it in your code.</p>
+            <TypedHeadline />
+            <p className={styles.intro}>Scan your repository for security issues, architecture problems, and slow code. See which files and lines need attention.</p>
             <div className={styles.actions}>
-              <Button asChild size="lg">
-                <Link href="/scan">Start a scan <ArrowRight aria-hidden="true" /></Link>
-              </Button>
+              <LandingCta href="/scan">Get Started <ArrowRight size={16} aria-hidden="true" /></LandingCta>
               <a href="#example-report" className={styles.textLink}>Explore a report</a>
             </div>
           </div>
@@ -61,17 +62,28 @@ export function LandingExperience() {
           <h2 id="use-cases-heading">Use cases</h2>
           <div className={styles.caseGrid}>
             {useCases.map(({ title, description, href, action }) => (
-              <Card key={title}>
-                <CardHeader className="flex-1 gap-2">
-                  <CardTitle role="heading" aria-level={3}>{title}</CardTitle>
-                  <CardDescription>{description}</CardDescription>
-                </CardHeader>
-                <CardFooter className="p-2 pl-3">
-                  <Button asChild variant="ghost" size="sm">
-                    <Link href={href}>{action} <ArrowRight aria-hidden="true" /></Link>
-                  </Button>
-                </CardFooter>
-              </Card>
+              <SpotlightCard
+                key={title}
+                spotlightColor="rgba(168, 85, 247, 0.14)"
+                intensity={1}
+                borderGlow={0.35}
+                proximity={0}
+                flare={false}
+                className="flex min-w-0 flex-col border border-white/10 backdrop-blur-xl"
+                style={{ backgroundColor: "rgba(255,255,255,0.02)", padding: 0, borderRadius: 16 }}
+              >
+                <Card className="h-full bg-transparent ring-0">
+                  <CardHeader className="flex-1 gap-2">
+                    <CardTitle role="heading" aria-level={3}>{title}</CardTitle>
+                    <CardDescription>{description}</CardDescription>
+                  </CardHeader>
+                  <CardFooter className="mx-5 border-white/10 bg-transparent px-0 py-2">
+                    <Button asChild variant="ghost" size="sm" className="h-auto max-w-full whitespace-normal px-0 text-left hover:bg-transparent dark:hover:bg-transparent">
+                      <Link href={href}>{action} <ArrowRight aria-hidden="true" /></Link>
+                    </Button>
+                  </CardFooter>
+                </Card>
+              </SpotlightCard>
             ))}
           </div>
         </section>
@@ -91,42 +103,24 @@ export function LandingExperience() {
           </ol>
         </section>
 
-        <section className={styles.finalCta} aria-labelledby="cta-heading">
-          <div>
-            <h2 id="cta-heading">Review code from your MacBook.</h2>
-            <p className={styles.intro}>Run a local scan from your terminal, right in your project folder.</p>
-            <div className={styles.actions}>
-              <Button asChild size="lg">
-                <Link href="/documentation/installation">Install the CLI <ArrowRight aria-hidden="true" /></Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link href="/scan">Scan on the web</Link>
-              </Button>
-            </div>
-          </div>
-          <div className={styles.laptop}>
-            <div className={styles.laptopLid}>
-              <Card className={styles.terminal}>
-                <div className="flex items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
-                  <Terminal size={14} aria-hidden="true" /> Terminal · demo-app
+        <section className={styles.cliSection} aria-labelledby="cta-heading">
+          <LandingGlass>
+            <div className={styles.finalCta}>
+              <div>
+                <h2 id="cta-heading">Review code from your MacBook.</h2>
+                <p className={styles.intro}>Install the CLI and scan your project from the terminal.</p>
+                <div className={styles.actions}>
+                  <LandingCta href="/documentation/installation">Install the CLI <ArrowRight size={16} aria-hidden="true" /></LandingCta>
+                  <Button asChild size="lg" variant="ghost" className="border-white/10 bg-white/[0.03] hover:bg-white/[0.08] dark:hover:bg-white/[0.08]">
+                    <Link href="/scan">Scan on the web</Link>
+                  </Button>
                 </div>
-                <CardContent className="space-y-3 px-4 py-4 font-mono text-xs leading-relaxed">
-                  <p><span className="text-muted-foreground" aria-hidden="true">$ </span><code>npm install -g krythiq@latest</code></p>
-                  <p><span className="text-muted-foreground" aria-hidden="true">$ </span><code>krythiq scan .</code></p>
-                </CardContent>
-              </Card>
+              </div>
+              <TerminalPreview />
             </div>
-          </div>
+          </LandingGlass>
         </section>
       </main>
-      <footer className={styles.footer}>
-        <Link href="/" className={styles.navBrand}>Krythiq</Link>
-        <nav aria-label="Footer navigation">
-          <Link href="/documentation">Docs</Link>
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
-        </nav>
-      </footer>
     </>
   );
 }

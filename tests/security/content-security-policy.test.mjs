@@ -1,3 +1,5 @@
+
+//  this file is running for the content security policty test
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";

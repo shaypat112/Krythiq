@@ -67,7 +67,7 @@ export default function RootLayout({
           <TooltipProvider delayDuration={350} skipDelayDuration={150}>
             <TeamProvider>
               <AppShell>{children}</AppShell>
-              <Analytics />
+              {process.env.NODE_ENV === "production" && <Analytics />}
             </TeamProvider>
             <Toaster position="bottom-right" richColors closeButton />
           </TooltipProvider>

@@ -985,10 +985,12 @@ export default function AeroShards({
   dpr = 2,
   className = '',
   style,
-  onError
+  onError,
+  onReady
 }) {
   const containerRef = useRef(null);
   const onErrorRef = useRef(onError);
+  const onReadyRef = useRef(onReady);
 
   const settings = {
     shard: parseColor(shardColor, [0.54, 0.42, 0.74]) ?? [0.54, 0.42, 0.74],
@@ -1021,6 +1023,7 @@ export default function AeroShards({
   const settingsRef = useRef(settings);
   useEffect(() => {
     onErrorRef.current = onError;
+    onReadyRef.current = onReady;
     settingsRef.current = settings;
   });
 
@@ -1032,6 +1035,7 @@ export default function AeroShards({
     container.appendChild(canvas);
 
     let disposed = false;
+    let notifiedReady = false;
     let gpu = null;
     let raf = 0;
     const cleanups = [];
@@ -2135,6 +2139,10 @@ export default function AeroShards({
         if (state.quiet > 30) return;
         resize();
         render(s, dt, reduced);
+        if (!notifiedReady && (!s.intro || reduced || state.clock - state.introAt > INTRO_SECONDS * 0.55)) {
+          notifiedReady = true;
+          onReadyRef.current?.();
+        }
       };
 
       const local = event => {

@@ -232,9 +232,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const unreadCount = notifications.filter((item) => !item.read_at).length;
+  const isLandingRoute = pathname === "/" || pathname?.startsWith("/landing-page");
   const isMarketingRoute =
-    pathname === "/" ||
-    pathname?.startsWith("/landing-page") ||
+    isLandingRoute ||
     pathname?.startsWith("/auth");
   const isPublicRoute =
     isMarketingRoute || pathname === "/cli/connect" || pathname?.startsWith("/documentation") || pathname === "/privacy" || pathname === "/terms";
@@ -295,6 +295,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (loading || user || isPublicRoute || signingOut) return;
     router.replace(signInRedirect(pathname, window.location.search));
   }, [isPublicRoute, loading, router, signingOut, user]);
+
+  if (isLandingRoute) return children;
 
   if (isMarketingRoute) {
     return (
