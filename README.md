@@ -83,7 +83,6 @@ components/
 ├── ui/                   # Shared Radix-based UI primitives
 └── ...                   # Reusable presentation components
 
-supabase/migrations/      # Versioned database additions and RLS policies
 public/                   # Static images and social metadata
 ```
 
@@ -108,6 +107,8 @@ Requirements: Docker Desktop (running), Node.js 24+, npm 11.13+, and the Supabas
 ```bash
 npm run local:up
 ```
+
+The private database setup is maintained locally and is excluded from Git and application Docker images. Restore your authorized local Supabase configuration and migrations before running this command. A public clone contains the application code only.
 
 This starts Docker containers for Postgres 17, Supabase Auth, REST, Realtime,
 Storage, Studio, Mailpit, and the Next.js frontend/API. The web backend is in
@@ -152,8 +153,7 @@ configuration uses a separate named volume. Optional Semgrep is not bundled.
 For `connect`, run the CLI on the host with
 `KRYTHIQ_DASHBOARD_URL=http://localhost:3000 node backend/dist/index.js connect`.
 
-The checked-in baseline migration plus feature migrations now bootstrap a
-fresh database, including the profile trigger and row-level security policies.
+The private migrations bootstrap a fresh local database. Running `npm run local:up` also refreshes an ignored PostgreSQL migration bundle (no exported database records). Use `npm run local:schema` to regenerate it without starting Docker. Database contract tests are available locally through `npm run test:database`. The application test suite runs without access to private migrations in public clones.
 
 ### Run the app directly on the host
 
@@ -215,10 +215,7 @@ environment as the keys.
 Never expose `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `REFERRAL_SIGNING_SECRET`, or provider API keys through a `NEXT_PUBLIC_` variable.
 
 `REFERRAL_SIGNING_SECRET` must contain at least 32 random characters. It protects
-normalized referral-email hashes and signed opt-out links. Deploy
-`supabase/migrations/20260730050000_tokens_and_referrals.sql` and
-`supabase/migrations/20260730051000_scan_token_tiers.sql` before enabling
-Tokens, referrals, or paid scans. Repository scan tiers cost 30 Tokens for Low,
+normalized referral-email hashes and signed opt-out links. Apply the required private database migrations before enabling Tokens, referrals, or paid scans. Repository scan tiers cost 30 Tokens for Low,
 50 Tokens for Mid, and 70 Tokens for High coverage. The qualifying
 referral action is the referred user’s first
 successfully completed paid AI action; failed operations are refunded and do not

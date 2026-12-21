@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const migration = await readFile(new URL("../../supabase/migrations/20260814030000_repository_workspaces.sql", import.meta.url), "utf8");
 const workspaceService = await readFile(new URL("./server/repository-workspaces.ts", import.meta.url), "utf8");
 const workspaceRoute = await readFile(new URL("../api/workspaces/[workspaceId]/route.ts", import.meta.url), "utf8");
 const workspaceListRoute = await readFile(new URL("../api/workspaces/route.ts", import.meta.url), "utf8");
@@ -10,16 +9,6 @@ const publishRoute = await readFile(new URL("../api/workspaces/[workspaceId]/pub
 const exportRoute = await readFile(new URL("../api/workspaces/[workspaceId]/export/route.ts", import.meta.url), "utf8");
 const sandbox = await readFile(new URL("./server/workspace-sandbox.ts", import.meta.url), "utf8");
 const webhooks = await readFile(new URL("./server/webhooks.ts", import.meta.url), "utf8");
-
-test("repository workspaces are team scoped and protected by forced RLS", () => {
-  for (const table of ["repository_workspaces", "workspace_files", "workspace_presence", "workspace_audit_events"]) {
-    assert.match(migration, new RegExp(`alter table public\\.${table} enable row level security`));
-    assert.match(migration, new RegExp(`alter table public\\.${table} force row level security`));
-  }
-  assert.match(migration, /workspace\.created_by = auth\.uid\(\)/);
-  assert.match(migration, /member\.user_id = auth\.uid\(\)/);
-  assert.match(migration, /user_id = auth\.uid\(\)/);
-});
 
 test("workspace writes use verified auth and optimistic versions", () => {
   assert.match(workspaceService, /requireVerifiedRequestAuth\(request\)/);

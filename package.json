@@ -26,9 +26,11 @@
     "local:status": "node scripts/local-docker.mjs status",
     "test:local": "node scripts/local-docker.mjs test",
     "check:unused": "knip",
-    "test": "node --experimental-strip-types --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs tests/database/*.contract.test.mjs",
+    "test": "node --experimental-strip-types --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs && node scripts/local-docker.mjs contracts --if-present",
     "check:maintenance": "npm run lint && npm run typecheck && npm run check:unused && npm test",
-    "test:cli-db": "bash scripts/test-cli-session-db.sh"
+    "test:cli-db": "bash postgres/test-cli-session-db.sh",
+    "local:schema": "node scripts/local-docker.mjs schema",
+    "test:database": "node scripts/local-docker.mjs contracts"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

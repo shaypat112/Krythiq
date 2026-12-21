@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Braces, Database, ScanSearch, TerminalSquare } from "lucide-react";
+import { Braces, ScanSearch, TerminalSquare } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tree, type TreeViewElement } from "@/components/ui/file-tree";
@@ -131,13 +131,6 @@ const repositoryTree: TreeViewElement[] = [
       },
     ],
   },
-  {
-    id: "supabase",
-    name: "supabase",
-    children: [
-      { id: "supabase-migrations", name: "migrations", type: "folder" },
-    ],
-  },
   { id: "public", name: "public", type: "folder" },
   { id: "proxy", name: "proxy.ts", type: "file" },
   { id: "next-config", name: "next.config.ts", type: "file" },
@@ -167,13 +160,7 @@ const areas = [
     description:
       "The installable command-line client for authentication, local diagnostics, scans, report conversion, and wrapped process runs.",
   },
-  {
-    icon: Database,
-    title: "Data model",
-    path: "supabase/migrations/",
-    description:
-      "Auditable SQL migrations for product data, notifications, integrations, teams, and invitations.",
-  },
+
 ];
 
 export default function ProjectStructurePage() {

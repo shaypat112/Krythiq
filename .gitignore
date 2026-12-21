@@ -93,16 +93,13 @@ temp/
 /exports/
 /uploads/
 
-# Supabase migrations are source code and are safe to publish. Ignore only
-# local CLI state, credentials, branch metadata, and machine-specific seeds.
-/supabase/.temp/
-/supabase/.branches/
-/supabase/.env
-/supabase/.env.*
-/supabase/config.local.toml
-/supabase/seed.local.sql
-/supabase/*.dump
-/supabase/*.backup
+# Private local database schema, migrations, and database-specific fixtures.
+/supabase/
+/postgres/
+/tests/database/
+*.sql
+*.psql
+*.sql.gz
 
 # local editor and AI-assistant instructions
 /.idea/
