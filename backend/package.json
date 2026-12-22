@@ -60,10 +60,14 @@
     "update-notifier": "^7.3.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.4",
     "@types/update-notifier": "^6.0.8",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "tsup": "^8.5.1",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
   },
   "engines": {
     "node": ">=22.13.0"

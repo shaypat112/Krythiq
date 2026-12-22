@@ -463,7 +463,7 @@ async function inferRepoSlug(cwd: string): Promise<string> {
   if (await exists(gitConfigPath)) {
     try {
       const content = await fs.readFile(gitConfigPath, "utf8");
-      const match = content.match(/\[remote "origin"\][^\[]*?url = (.+)/);
+      const match = content.match(/\[remote "origin"\][^[]*?url = (.+)/);
       if (match?.[1]) {
         const url = match[1].trim();
         const slug = parseRepoSlug(url);

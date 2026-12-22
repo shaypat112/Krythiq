@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
 
 const cli = path.resolve("dist/index.js");
@@ -165,7 +166,7 @@ test("legacy production origin sends Authorization directly to canonical www wit
     await writeFile(path.join(f.directory, "config.json"), JSON.stringify({ dashboardToken: oldToken, dashboardUrl: "https://krythiq.dev" }));
     const preload = path.join(f.directory, "fetch.mjs");
     await writeFile(preload, `const original = globalThis.fetch; globalThis.fetch = (url, init) => { if (!String(url).startsWith("https://www.krythiq.dev/")) throw new Error("Noncanonical issuer"); return original(String(url).replace("https://www.krythiq.dev", ${JSON.stringify(f.url)}), init); };`);
-    const result = await f.run(["tokens"], { KRYTHIQ_DASHBOARD_URL: "", NODE_OPTIONS: `--import=${preload}` });
+    const result = await f.run(["tokens"], { KRYTHIQ_DASHBOARD_URL: "", NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(f.requests[0].headers.authorization, `Bearer ${oldToken}`);
     assert.match(result.stdout, /42/);

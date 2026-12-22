@@ -12,7 +12,7 @@ export async function writeReport(destination: string, content: string, overwrit
     if (overwrite) await fs.rename(temporary, absolute);
     else await fs.link(temporary, absolute);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error("Output file already exists. Choose another path or use --overwrite.");
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error("Output file already exists. Choose another path or use --overwrite.", { cause: error });
     throw error;
   } finally {
     await fs.unlink(temporary).catch(() => undefined);

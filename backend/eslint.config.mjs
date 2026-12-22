@@ -1,12 +1,19 @@
-import parentConfig from "../eslint.config.mjs";
+import js from "@eslint/js";
+import globals from "globals";
+import tseslint from "typescript-eslint";
 
-const config = [
-  ...parentConfig,
+export default tseslint.config(
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
   {
+    files: ["src/**/*.ts"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: globals.node,
+    },
     rules: {
-      "@next/next/no-html-link-for-pages": "off",
+      "@typescript-eslint/no-explicit-any": "warn",
     },
   },
-];
-
-export default config;
+);

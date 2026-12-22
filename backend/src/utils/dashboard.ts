@@ -108,7 +108,7 @@ export async function disconnectDashboardConnection() {
       if (!response.ok && response.status !== 401) throw new Error(`Remote revocation failed (HTTP ${response.status}). Revoke this terminal from Settings → CLI.`);
     }
   } catch (error) {
-    throw new Error(`Local connection cleared, but remote revocation could not be confirmed. Revoke it from Settings → CLI. ${error instanceof Error ? error.message : ""}`);
+    throw new Error(`Local connection cleared, but remote revocation could not be confirmed. Revoke it from Settings → CLI. ${error instanceof Error ? error.message : ""}`, { cause: error });
   } finally { clearDashboardConnection(); }
 }
 

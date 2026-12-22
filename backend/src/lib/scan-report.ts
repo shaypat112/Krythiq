@@ -1,7 +1,11 @@
 import chalk from "chalk";
 import stripAnsi from "strip-ansi";
 
-const terminalText = (value: string) => stripAnsi(value).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+const controlCharacter = (character: string) => {
+  const code = character.charCodeAt(0);
+  return code <= 8 || (code >= 11 && code <= 31) || (code >= 127 && code <= 159);
+};
+const terminalText = (value: string) => Array.from(stripAnsi(value)).filter((character) => !controlCharacter(character)).join("");
 
 export type Severity = "low" | "medium" | "high" | "critical";
 export type ReportFormat = "text" | "json" | "markdown" | "sarif";

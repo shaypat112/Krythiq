@@ -32,9 +32,17 @@ test("whoami is registered as a standalone command", () => {
 
 test("CLI starts through a package-manager-style binary symlink", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "krythiq-bin-"));
-  const binary = path.join(root, "krythiq");
-  await symlink(cli, binary);
-  const result = spawnSync(binary, ["--version"], { encoding: "utf8" });
+  let binary;
+  if (process.platform === "win32") {
+    binary = path.join(root, "krythiq.cmd");
+    await writeFile(binary, `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`);
+  } else {
+    binary = path.join(root, "krythiq");
+    await symlink(cli, binary);
+  }
+  const result = process.platform === "win32"
+    ? spawnSync(`"${binary}" --version`, { encoding: "utf8", shell: true })
+    : spawnSync(binary, ["--version"], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), JSON.parse(await readFile("package.json", "utf8")).version);
 });
@@ -80,11 +88,12 @@ test("scan rejects invalid modes and missing directories", () => {
 });
 
 test("run preserves shell quoting and child exit codes", () => {
-  const success = run(["run", `${process.execPath} -e \"console.log('hello world')\"`, "--no-ai"]);
+  const node = `"${process.execPath}"`;
+  const success = run(["run", `${node} -e \"console.log('hello world')\"`, "--no-ai"]);
   assert.equal(success.status, 0, success.stderr);
   assert.match(success.stdout, /hello world/);
 
-  const failure = run(["run", `${process.execPath} -e \"process.exit(7)\"`, "--no-ai"]);
+  const failure = run(["run", `${node} -e \"process.exit(7)\"`, "--no-ai"]);
   assert.equal(failure.status, 7);
 });
 
