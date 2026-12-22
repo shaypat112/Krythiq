@@ -8,6 +8,10 @@ test("outbound requests reject private and non-HTTPS webhook URLs", async () => 
     "https://localhost/webhook",
     "https://127.0.0.1/webhook",
     "https://[::1]/webhook",
+    "https://[::ffff:127.0.0.1]/webhook",
+    "https://[::ffff:7f00:1]/webhook",
+    "https://[64:ff9b::7f00:1]/webhook",
+    "https://[2001:db8::1]/webhook",
     "https://user@example.com/webhook",
     "https://example.com:444/webhook",
   ]) {
