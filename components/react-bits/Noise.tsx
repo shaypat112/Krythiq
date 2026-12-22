@@ -4,9 +4,9 @@
 
 import React, { useEffect, useRef } from 'react';
 
-export type NoiseBlendMode = 'normal' | 'overlay' | 'soft-light' | 'multiply' | 'screen' | 'difference';
+type NoiseBlendMode = 'normal' | 'overlay' | 'soft-light' | 'multiply' | 'screen' | 'difference';
 
-export type NoiseProps = {
+type NoiseProps = {
   opacity?: number;
   size?: number;
   fps?: number;

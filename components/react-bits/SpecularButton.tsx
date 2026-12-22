@@ -17,9 +17,9 @@ const BUTTON =
 const PAD = 24;
 const TAU = Math.PI * 2;
 
-export type SpecularButtonSize = 'sm' | 'md' | 'lg';
+type SpecularButtonSize = 'sm' | 'md' | 'lg';
 
-export interface SpecularButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'type'> {
+interface SpecularButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'type'> {
   children?: ReactNode;
   href?: string;
   size?: SpecularButtonSize;

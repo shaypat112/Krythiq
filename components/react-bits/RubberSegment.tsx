@@ -5,10 +5,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'motion/react';
 
-export type RubberSegmentSize = 'sm' | 'md' | 'lg';
-export type RubberSegmentItem = string | { value: string; label: ReactNode; icon?: ReactNode };
+type RubberSegmentSize = 'sm' | 'md' | 'lg';
+type RubberSegmentItem = string | { value: string; label: ReactNode; icon?: ReactNode };
 
-export interface RubberSegmentProps {
+interface RubberSegmentProps {
   items: RubberSegmentItem[];
   value?: string;
   defaultValue?: string;

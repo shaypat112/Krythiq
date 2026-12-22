@@ -5,11 +5,11 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import { useEffect, useState, useRef, useId, type CSSProperties, type ReactNode, type RefObject } from 'react';
 
-export type GlassSurfaceChannel = 'R' | 'G' | 'B';
+type GlassSurfaceChannel = 'R' | 'G' | 'B';
 
-export type GlassSurfaceRenderer = 'auto' | 'svg' | 'webgl' | 'mirror';
+type GlassSurfaceRenderer = 'auto' | 'svg' | 'webgl' | 'mirror';
 
-export type GlassSurfaceBackdrop = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
+type GlassSurfaceBackdrop = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
 
 interface GlassSettings {
   backdrop?: RefObject<Element | null> | Element | null;
@@ -79,7 +79,7 @@ type ShapeArt =
   | { src: string; box: ShapeBox; line: string; glow: string; failed?: false }
   | { src: string; failed: true };
 
-export interface GlassSurfaceProps {
+interface GlassSurfaceProps {
   children?: ReactNode;
   width?: number | string;
   height?: number | string;
