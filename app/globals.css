@@ -396,6 +396,44 @@ html[data-ambient-disabled] .ambient-background { display: none; }
     backdrop-filter: blur(20px);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
+/* Scope the opaque workspace palette to Settings and documentation navigation. */
+.clear-navigation {
+    --sidebar: #11131a;
+    --sidebar-accent: #232735;
+    --card: #161922;
+    --muted: #202430;
+    --muted-foreground: #b4b9c6;
+    background-color: var(--sidebar);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.settings-surfaces {
+    --card: #11131a;
+    --popover: #161922;
+    --muted: #1b1f2b;
+    --muted-foreground: #b4b9c6;
+    --accent: #232735;
+    --secondary: #232735;
+    --settings-field: #0d0f16;
+}
+
+.settings-surfaces :is([data-slot="input"], [data-slot="textarea"], select) {
+    background-color: var(--settings-field);
+}
+.settings-surfaces :is([data-slot="input"], [data-slot="textarea"], select):focus-visible {
+    background-color: #141825;
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+
+@layer components {
+    .settings-surfaces [data-slot="card"] {
+        min-width: 0;
+        border: 1px solid var(--border);
+    }
+}
+
 .section-sidebar nav a { min-height: 2.75rem; }
 .section-sidebar nav a[aria-current="page"] {
     background: var(--sidebar-accent);

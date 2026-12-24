@@ -323,7 +323,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <DesktopRequired enabled={!isPublicRoute}>
+    <DesktopRequired enabled={!isPublicRoute && pathname !== "/settings"}>
     <div className="min-h-screen bg-transparent text-foreground transition-colors">
       <a href="#main-content" className="sr-only z-[100] rounded-md bg-foreground px-4 py-2 text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
@@ -336,7 +336,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 <BrandLogo className="h-8 w-8 rounded-lg" priority /><span className="hidden text-base font-semibold tracking-tight lg:inline">Krythiq</span>
               </Link>
               {user ? <TeamSwitcher /> : null}
-              <nav aria-label="Primary" className="workspace-navigation flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-0.5 py-1 text-sm text-muted-foreground">
+              <nav aria-label="Primary" className="workspace-navigation relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-0.5 py-1 text-sm text-muted-foreground">
 
                 {appLinks.map((link) => {
                   const active = pathname === link.href || pathname?.startsWith(`${link.href}/`);

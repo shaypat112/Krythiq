@@ -8,13 +8,13 @@ export default function DocsLayout({
 }) {
   return (
     <div className="min-h-screen bg-transparent text-foreground md:flex">
-      <aside className="section-sidebar sticky top-24 hidden max-h-[calc(100svh-8rem)] w-64 shrink-0 overflow-y-auto md:block">
+      <aside className="section-sidebar clear-navigation sticky top-24 hidden max-h-[calc(100svh-8rem)] w-64 shrink-0 overflow-y-auto md:block">
         <div className="space-y-8 p-6">
           <Link href="/" className="flex items-center gap-2 text-sm font-semibold tracking-tight">
             <BrandLogo className="h-8 w-8 rounded-xl" priority />
             Krythiq
           </Link>
-          <div className="space-y-8">
+          <nav aria-label="Documentation sections" className="space-y-8">
             <Link href="/documentation/navigate-site" className="block text-sm text-muted-foreground transition-colors hover:text-foreground">Navigate this site</Link>
             <div>
               <h4 className="mb-4 text-xs font-semibold text-muted-foreground">
@@ -162,11 +162,11 @@ export default function DocsLayout({
                 </li>
               </ul>
             </div>
-          </div>
+          </nav>
         </div>
       </aside>
 
-      <details className="mb-6 rounded-xl bg-card p-4 md:hidden">
+      <details className="clear-navigation mb-6 rounded-xl border border-border p-4 md:hidden">
         <summary className="cursor-pointer text-sm font-medium">Documentation sections</summary>
         <nav aria-label="Documentation sections" className="mt-3 grid grid-cols-2 gap-2">
           {[

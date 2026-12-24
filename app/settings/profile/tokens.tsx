@@ -216,7 +216,7 @@ export function TokensSection() {
           ) : !refundFormOpen ? (
             <Button variant="outline" onClick={() => setRefundFormOpen(true)}><RotateCcw />Request refund</Button>
           ) : (
-            <div className="space-y-4 rounded-xl border border-border bg-muted/15 p-4">
+            <div className="space-y-4 rounded-xl border border-border bg-muted p-4">
               <label className="block space-y-2">
                 <span className="text-sm font-medium">How many Tokens?</span>
                 <Input type="number" min={1} max={500} step={1} value={refundAmount || ""} onChange={(event) => setRefundAmount(Number(event.target.value))} placeholder="Tokens charged" />
@@ -241,7 +241,7 @@ export function TokensSection() {
       <Card className="h-full"><CardHeader><CardTitle>Transaction history</CardTitle></CardHeader><CardContent>{account.transactions.length ? <ul className="divide-y divide-border">{account.transactions.map((transaction) => <li key={transaction.id} className="flex items-start justify-between gap-4 py-3 text-sm"><div><p>{transaction.description}</p><p className="text-xs text-muted-foreground">{new Date(transaction.created_at).toLocaleString()}</p></div><span className={transaction.amount >= 0 ? "text-emerald-500" : "text-foreground"}>{transaction.amount > 0 ? "+" : ""}{transaction.amount.toLocaleString()}</span></li>)}</ul> : <p className="py-8 text-center text-sm text-muted-foreground">No token activity yet.</p>}</CardContent></Card>
       </BentoGrid>
       {requests?.isAdmin ? (
-        <Card className="border-primary/30 bg-primary/5">
+        <Card className="border-primary/30 bg-card">
           <CardHeader><div className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /><CardTitle>Admin approvals · @shaypat112</CardTitle></div><p className="text-sm text-muted-foreground">Only the verified GitHub account shaypat112 can see or use these controls. Approval immediately credits the requester through the secure ledger.</p></CardHeader>
           <CardContent>{requests.pendingRequests.length ? <div className="divide-y">{requests.pendingRequests.map((request) => { const requesterName = request.requester?.username ? `@${request.requester.username}` : request.requester?.full_name ?? request.user_id; return <div key={request.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-medium">{requesterName}</p><p className="mt-1 text-sm text-muted-foreground">Requests {formatTokens(request.amount)} · {request.request_type === "refund" ? "Refund" : "Test Tokens"} · {new Date(request.created_at).toLocaleString()}</p>{request.reason ? <p className="mt-2 max-w-xl text-sm leading-5 text-muted-foreground">“{request.reason}”</p> : null}</div><div className="flex gap-2"><Button size="sm" variant="outline" disabled={reviewingId !== null} onClick={() => void reviewRequest(request.id, "rejected")}><X /> Reject</Button><Button size="sm" disabled={reviewingId !== null} onClick={() => void reviewRequest(request.id, "approved")}>{reviewingId === request.id ? <Loader2 className="animate-spin" /> : <Check />} Approve</Button></div></div>; })}</div> : <p className="py-8 text-center text-sm text-muted-foreground">No pending requests.</p>}</CardContent>
         </Card>

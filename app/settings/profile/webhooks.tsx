@@ -91,7 +91,7 @@ export function WebhooksSection() {
           {WEBHOOK_EVENTS.map((evt) => (
             <label
               key={evt.id}
-              className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-4 py-3 transition-colors hover:bg-white/[0.04]"
+              className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 transition-colors hover:bg-accent"
             >
               <input
                 type="checkbox"

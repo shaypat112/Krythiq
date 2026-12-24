@@ -199,7 +199,7 @@ export function RetentionSection() {
       </SectionCard>
 
       <SectionCard className="lg:col-span-2" title="Data retention" description="Account data is automatically removed after 30 days.">
-        <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-3"><div><p className="text-sm font-medium">Retention window</p><p className="mt-0.5 text-xs text-muted-foreground">Applies to scan history and notifications.</p></div><span className="rounded-md border border-border bg-card px-2.5 py-1 font-mono text-xs">30 days</span></div>
+        <div className="flex items-center justify-between rounded-lg border border-border bg-muted px-4 py-3"><div><p className="text-sm font-medium">Retention window</p><p className="mt-0.5 text-xs text-muted-foreground">Applies to scan history and notifications.</p></div><span className="rounded-md border border-border bg-card px-2.5 py-1 font-mono text-xs">30 days</span></div>
         <div className="pt-2"><p className="mb-3 text-xs font-medium uppercase tracking-widest text-muted-foreground">Danger zone</p><div className="flex flex-wrap gap-2"><DangerButton disabled={clearing !== null} onClick={() => setConfirmation({ action: "clear", scope: "scan_history" })}>{clearing === "scan_history" ? "Clearing…" : "Clear scan history"}</DangerButton><DangerButton disabled={clearing !== null} onClick={() => setConfirmation({ action: "clear", scope: "notifications" })}>{clearing === "notifications" ? "Clearing…" : "Clear notifications"}</DangerButton><DangerButton disabled={clearing !== null} onClick={() => setConfirmation({ action: "clear", scope: "all" })}>{clearing === "all" ? "Clearing…" : "Clear all data"}</DangerButton></div>
           <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4"><p className="text-sm font-semibold text-red-500">Delete account</p><p className="mt-1 text-xs text-red-500/80">Permanently removes your profile, notifications, scans, linked repositories, and sign-in access.</p><DangerButton onClick={() => setConfirmation({ action: "delete" })} className="mt-4 w-full bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 hover:text-white">Delete my account permanently</DangerButton></div>
         </div>
@@ -211,7 +211,7 @@ export function RetentionSection() {
           if (!open) setConfirmation(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="settings-surfaces w-[calc(100%_-_2rem)] border border-border">
           <AlertDialogHeader>
             <AlertDialogMedia className="bg-destructive/10 text-destructive">
               <Trash2 />
@@ -253,7 +253,7 @@ export function RetentionSection() {
 }
 
 function Metric({ icon: Icon, label, value }: { icon: typeof Database; label: string; value: number | string }) {
-  return <div className="rounded-xl border border-border bg-muted/20 p-4"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="h-4 w-4" />{label}</div><p className="mt-3 text-2xl font-semibold tabular-nums">{value}</p></div>;
+  return <div className="rounded-xl border border-border bg-muted p-4"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="h-4 w-4" />{label}</div><p className="mt-3 text-2xl font-semibold tabular-nums">{value}</p></div>;
 }
 
 function EmptyState() {

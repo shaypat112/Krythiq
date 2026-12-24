@@ -431,7 +431,7 @@ export function TeamsSection() {
 
           {/* Selected team panel */}
           {selectedTeamId && (
-            <div className="space-y-4 rounded-lg border border-white/[0.07] bg-white/[0.02] p-4">
+            <div className="space-y-4 rounded-lg border border-border bg-muted p-4">
               <div className="rounded-lg border border-border bg-card px-3 py-3 text-xs text-muted-foreground">
                 Team role:{" "}
                 <strong className="text-foreground">
@@ -623,7 +623,7 @@ export function TeamsSection() {
           if (!open && !deletingTeam) setDeleteTarget(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="settings-surfaces w-[calc(100%_-_2rem)] border border-border">
           <AlertDialogHeader>
             <AlertDialogMedia className="bg-destructive/10 text-destructive">
               <Trash2 />

@@ -152,7 +152,7 @@ export function EmailSection() {
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Mail className="h-5 w-5" /> Email identity</CardTitle></CardHeader>
         <CardContent className="space-y-5">
-          <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted p-4 sm:flex-row sm:items-center sm:justify-between">
             <div><p className="text-xs text-muted-foreground">Current email</p><p className="mt-1 break-all text-sm font-medium">{currentEmail || "No email address"}</p></div>
             <Badge variant="outline" className={emailVerified ? "text-emerald-500" : "text-amber-500"}>
               {emailVerified ? <CheckCircle2 /> : <ShieldCheck />}
@@ -183,7 +183,7 @@ export function EmailSection() {
           <p className="text-sm text-muted-foreground">{deliveryAvailable ? `Messages are sent to ${currentEmail}.` : "Email delivery is not configured for this deployment yet."}</p>
         </CardHeader>
         <CardContent className="space-y-1">
-          <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/20 p-4">
+          <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted p-4">
             <Checkbox
               checked={allEmailUpdates ? true : enabledEmailEvents > 0 ? "indeterminate" : false}
               disabled={!deliveryAvailable}

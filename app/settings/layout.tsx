@@ -39,7 +39,7 @@ function Sidebar({ active }: { active: SectionId }) {
   const sections = NAV_SECTIONS;
 
   return (
-    <aside className="section-sidebar sticky top-24 hidden w-56 shrink-0 flex-col sm:flex">
+    <aside className="section-sidebar clear-navigation sticky top-24 hidden w-56 shrink-0 flex-col sm:flex">
       <div className="px-3 pb-4"><p className="text-sm font-semibold">Settings</p><p className="mt-1 text-xs text-muted-foreground">Your account and workspace</p></div>
       <nav aria-label="Settings sections" className="flex-1 overflow-y-auto py-1">
         {sections.map(({ id, label, icon: Icon }) => (
@@ -100,8 +100,8 @@ function MobileSettingsNav({ active }: { active: SectionId }) {
   const sections = NAV_SECTIONS;
 
   return (
-    <div className="border-b border-border bg-transparent p-3 sm:hidden">
-      <div className="flex gap-2 overflow-x-auto pb-2" aria-label="Settings sections">
+    <div className="clear-navigation rounded-xl border border-border p-3 sm:hidden">
+      <nav className="flex gap-2 overflow-x-auto pb-2" aria-label="Settings sections">
         {sections.map(({ id, label, icon: Icon }) => (
           <Link
             key={id}
@@ -118,7 +118,7 @@ function MobileSettingsNav({ active }: { active: SectionId }) {
             {label}
           </Link>
         ))}
-      </div>
+      </nav>
       <button
         onClick={save}
         disabled={saving}
@@ -150,7 +150,7 @@ function SettingsInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className="flex min-h-[calc(100svh-9rem)] items-start gap-4 bg-transparent text-foreground sm:gap-8"
+      className="settings-surfaces flex min-h-[calc(100svh-9rem)] min-w-0 items-start gap-4 bg-transparent text-foreground sm:gap-8"
     >
       <Sidebar active={active} />
       <div className="min-w-0 flex-1">

@@ -138,7 +138,7 @@ export function NotificationsSection() {
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
-              <thead><tr className="border-y border-border bg-muted/30"><th className="px-4 py-3 text-left font-medium">Event</th>{channels.map((channel) => <th key={channel.id} className="px-3 py-3 text-center font-medium"><span>{channel.label}</span>{!channel.available ? <span className="mt-1 block text-[10px] font-normal text-muted-foreground">Not configured</span> : null}</th>)}</tr></thead>
+              <thead><tr className="border-y border-border bg-muted"><th className="px-4 py-3 text-left font-medium">Event</th>{channels.map((channel) => <th key={channel.id} className="px-3 py-3 text-center font-medium"><span>{channel.label}</span>{!channel.available ? <span className="mt-1 block text-[10px] font-normal text-muted-foreground">Not configured</span> : null}</th>)}</tr></thead>
               <tbody>{events.map((event) => <tr key={event.id} className="border-b border-border last:border-b-0"><th className="px-4 py-3 text-left font-normal">{event.label}</th>{channels.map((channel) => { const enabled = Boolean(preferences.get(`${event.id}:${channel.id}`)); return <td key={channel.id} className="px-3 py-3 text-center"><button type="button" role="switch" aria-checked={enabled} aria-label={`${event.label} via ${channel.label}`} disabled={!channel.available} onClick={() => toggle(event.id, channel)} className={`relative h-6 w-11 rounded-full transition ${enabled ? "bg-emerald-500" : "bg-muted"} disabled:cursor-not-allowed disabled:opacity-35`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button></td>; })}</tr>)}</tbody>
             </table>
           </div>
@@ -157,7 +157,7 @@ export function NotificationsSection() {
 
         <div className="overflow-hidden rounded-xl border border-white/10 bg-card text-zinc-100 shadow-sm">
           <Table className="table-fixed">
-            <TableHeader className="bg-white/[0.06] [&_tr]:border-white/10">
+            <TableHeader className="bg-muted [&_tr]:border-white/10">
               <TableRow className="border-white/10 hover:bg-white/[0.06]">
                 <TableHead className="w-[46%] px-4 text-zinc-400">Notification</TableHead>
                 <TableHead className="w-[18%] px-4 text-zinc-400">Status</TableHead>
