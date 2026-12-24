@@ -13,18 +13,16 @@ import { purgeUserData } from "@/app/lib/server/retention";
 import { aiScanner } from "@/app/services/aiScanner";
 import { runPaidAiAction } from "@/app/lib/server/tokenLedger";
 import { readScanTier, scanTierCatalog } from "@/app/lib/tokens";
-import { resolveGitHubToken } from "@/app/lib/server/githubConnection";
+import { resolveScanGitHubToken } from "@/app/lib/server/githubConnection";
 
 export const runtime = "nodejs";
 
 type ErrorWithStatus = Error & { status?: number };
 async function executeScan(request: Request) {
   const body = await request.json();
-  const suppliedProviderToken =
-    (body?.providerToken as string | null | undefined) ?? undefined;
   const repoFullName = body?.repo as string | undefined;
   const { accessToken, userId } = requireRequestAuth(request);
-  const providerToken = await resolveGitHubToken(userId, suppliedProviderToken).catch(() => undefined);
+  const providerToken = await resolveScanGitHubToken(userId);
   const repoForFailure = repoFullName;
   const authForFailure = { accessToken, userId };
   const selectedTeamId = extractSelectedTeamId(request);
@@ -207,7 +205,7 @@ async function executeScan(request: Request) {
         // Preserve the original scan error when webhook delivery fails.
       }
     }
-    if (status === 409 && message.includes("Repository is empty")) {
+    if (status === 409 || message.includes("repository is empty")) {
       return NextResponse.json(
         {
           error: "GitHub repository is empty. Add at least one commit to scan.",
@@ -216,11 +214,10 @@ async function executeScan(request: Request) {
       );
     }
     if (
-      message.toLowerCase().includes("not found") ||
-      message.toLowerCase().includes("requires authentication")
+      message.includes("authorization is required")
     ) {
       return NextResponse.json(
-        { error: "GitHub authorization required for private repositories." },
+        { error: message },
         { status: 403 },
       );
     }

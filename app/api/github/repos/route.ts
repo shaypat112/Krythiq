@@ -6,9 +6,41 @@ import {
   supabaseFetch,
 } from "@/app/lib/server/supabaseRest";
 import { createNotification } from "@/app/lib/server/notifications";
-import { resolveGitHubToken } from "@/app/lib/server/githubConnection";
+import { loadGitHubConnection, resolveGitHubToken } from "@/app/lib/server/githubConnection";
+
+import { GitHubReadError } from "@/app/lib/server/github-read";
+import { listGitHubRepositories } from "@/app/lib/server/github-repositories";
+import { logServerError } from "@/app/lib/server/logger";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
 
 export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  const headers = { "Cache-Control": "private, no-store" };
+  try {
+    const { userId } = await requireVerifiedRequestAuth(request);
+    const connection = await loadGitHubConnection(userId);
+    if (connection.status !== "connected") {
+      return NextResponse.json({ code: "GITHUB_CONNECTION_REQUIRED" }, { status: 409, headers });
+    }
+    const repos = await listGitHubRepositories(connection.token);
+    return NextResponse.json({ repos }, { headers });
+  } catch (error) {
+    if (error instanceof RequestAuthError) {
+      return NextResponse.json({ code: "UNAUTHORIZED" }, { status: error.status, headers });
+    }
+    if (error instanceof GitHubReadError) {
+      if (error.status === 401) {
+        return NextResponse.json({ code: "GITHUB_CONNECTION_REQUIRED" }, { status: 409, headers });
+      }
+      if (error.rateLimited) {
+        return NextResponse.json({ code: "GITHUB_RATE_LIMIT" }, { status: 429, headers });
+      }
+    }
+    logServerError("github.repository_list_failed", error);
+    return NextResponse.json({ code: "GITHUB_REPOSITORIES_UNAVAILABLE" }, { status: 502, headers });
+  }
+}
 
 export async function POST(request: Request) {
   try {

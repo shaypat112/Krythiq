@@ -19,7 +19,7 @@ const structuredData = {
   "@type": "Organization",
   name: "Krythiq",
   url: siteUrl,
-  logo: `${siteUrl}/krythiq-favicon.png`,
+  logo: `${siteUrl}/krythiq-mark.png`,
   sameAs: ["https://github.com/shaypat112/Krythiq"],
 };
 
@@ -29,12 +29,8 @@ export const metadata: Metadata = {
   description:
     "Enterprise-grade code analysis, security scanning, and repository intelligence. Transform your development workflow with AI-powered insights.",
   icons: {
-    icon: [
-      { url: "/krythiq-favicon.png", type: "image/png", sizes: "1254x1254" },
-      { url: "/krythiq_logo.jpeg", type: "image/jpeg", sizes: "1024x559" },
-    ],
-    shortcut: "/krythiq-favicon.png",
-    apple: "/krythiq-favicon.png",
+    icon: [{ url: "/krythiq-tab-icon.png", type: "image/png", sizes: "32x32" }],
+    apple: [{ url: "/krythiq-apple-touch.png", type: "image/png", sizes: "180x180" }],
   },
   alternates: { canonical: "/" },
   openGraph: {

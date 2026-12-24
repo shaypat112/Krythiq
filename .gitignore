@@ -115,7 +115,6 @@ temp/
 # local deployment and provider state
 /.vercel/
 /.supabase/
-/.wrangler/
 /.netlify/
 /.firebase/
 

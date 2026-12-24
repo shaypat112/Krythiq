@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { BentoGrid } from "@/components/ui/bento-grid";
@@ -18,7 +17,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AnimatedList } from "@/components/ui/animated-list";
 import MultiStepLoaderDemo from "@/components/multi-step-loader-demo";
 import { SystemDesignOverview } from "@/app/components/SystemDesignOverview";
-import { HelpTooltip } from "@/app/components/HelpTooltip";
 import { LinkedInScanShare } from "@/app/components/LinkedInScanShare";
 import { toast } from "sonner";
 import FileUpload from "@/components/kokonutui/file-upload";
@@ -26,10 +24,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ActionSearchBar, scanActionIcons, type ScanAction } from "./ActionSearchBar";
 import { TechnologyCloud } from "./TechnologyCloud";
 import { readScanTier, scanTierCatalog, type ScanTier } from "@/app/lib/tokens";
+import { GitHubRepositoryPicker } from "./github-repository-picker";
+import { normalizeGitHubRepository } from "@/app/lib/github-repository";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { readScanScope, type ScanScope } from "@/app/lib/ai-settings";
-import { scanCheckpointsForScope } from "@/app/lib/scanner/checkpoints";
 
 type Severity = "low" | "medium" | "high" | "critical";
 type Finding = {
@@ -85,12 +84,6 @@ function csvCell(value: string | number) {
   return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-function normalizeGitHubUrl(value: string) {
-  const trimmed = value.trim().replace(/\/$/, "").replace(/\.git$/, "");
-  if (/^[\w.-]+\/[\w.-]+$/.test(trimmed)) return `https://github.com/${trimmed}`;
-  return trimmed;
-}
-
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -121,7 +114,7 @@ export function ScanWorkspace() {
   const [ignoreReason, setIgnoreReason] = useState("");
   const [scanController, setScanController] = useState<AbortController | null>(null);
   const [scanMode, setScanMode] = useState<"repository" | "file">("repository");
-  const [githubStatus, setGithubStatus] = useState<"loading" | "connected" | "disconnected" | "expired">("loading");
+  const [githubStatus, setGithubStatus] = useState<"loading" | "connected" | "disconnected" | "limited" | "expired" | "unavailable">("loading");
   const [connectingGitHub, setConnectingGitHub] = useState(false);
   const [reportSelection, setReportSelection] = useState<Set<string>>(new Set());
   const [savingReportSelection, setSavingReportSelection] = useState(false);
@@ -151,28 +144,33 @@ export function ScanWorkspace() {
   };
 
   useEffect(() => {
-    let active = true;
-    const updateGitHubStatus = async () => {
+    const controller = new AbortController();
+    const loadScanPreferences = async () => {
       const { data } = await supabase.auth.getSession();
-      if (!active) return;
-      const hasGitHubIdentity = data.session?.user.identities?.some((identity) => identity.provider === "github") === true;
-      setGithubStatus(hasGitHubIdentity ? (data.session?.provider_token ? "connected" : "expired") : "disconnected");
-      if (data.session?.access_token) {
-        const settingsResponse = await fetch("/api/settings/load", {
-          method: "POST",
-          headers: buildTeamAuthHeaders(data.session.access_token, selectedTeamId),
-        });
-        const settingsPayload = await settingsResponse.json().catch(() => ({}));
-        const savedScope = readScanScope(settingsPayload?.settings?.defaultScanScope);
-        if (active && savedScope) setAnalysisScope(savedScope);
+      const token = data.session?.access_token;
+      if (controller.signal.aborted) return;
+      if (!token) {
+        setGithubStatus("disconnected");
+        return;
       }
+      const requestOptions = { signal: controller.signal };
+      const [githubResponse, settingsResponse] = await Promise.allSettled([
+        fetch("/api/github/status", { ...requestOptions, headers: buildTeamAuthHeaders(token, null) }),
+        fetch("/api/settings/load", { ...requestOptions, method: "POST", headers: buildTeamAuthHeaders(token, selectedTeamId) }),
+      ]);
+      const github = githubResponse.status === "fulfilled" && githubResponse.value.ok
+        ? await githubResponse.value.json().catch(() => null)
+        : null;
+      const settings = settingsResponse.status === "fulfilled" && settingsResponse.value.ok
+        ? await settingsResponse.value.json().catch(() => null)
+        : null;
+      if (controller.signal.aborted) return;
+      setGithubStatus(github?.status ?? "unavailable");
+      const savedScope = readScanScope(settings?.settings?.defaultScanScope);
+      if (savedScope) setAnalysisScope(savedScope);
     };
-    void updateGitHubStatus();
-    const { data: listener } = supabase.auth.onAuthStateChange(() => { void updateGitHubStatus(); });
-    return () => {
-      active = false;
-      listener.subscription.unsubscribe();
-    };
+    void loadScanPreferences();
+    return () => controller.abort();
   }, [selectedTeamId, supabase]);
 
   const connectGitHub = async () => {
@@ -215,8 +213,8 @@ export function ScanWorkspace() {
   }, [result, selectedTeamId, supabase]);
 
   const startScan = async () => {
-    const normalizedUrl = normalizeGitHubUrl(repoUrl);
-    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(normalizedUrl)) {
+    const normalizedUrl = normalizeGitHubRepository(repoUrl);
+    if (!normalizedUrl) {
       setError("Enter a GitHub URL or owner/repository, for example github.com/krythiq/demo."); return;
     }
     const { data } = await supabase.auth.getSession();
@@ -237,7 +235,7 @@ export function ScanWorkspace() {
     try {
       const response = await fetch("/api/scan/github", {
         method: "POST", headers: buildTeamAuthHeaders(token, selectedTeamId, { "Content-Type": "application/json", Accept: "text/event-stream", "Idempotency-Key": `repo-scan:${crypto.randomUUID()}` }),
-        body: JSON.stringify({ repoUrl: normalizedUrl, providerToken: data.session?.provider_token ?? null, scanTier, options: { scanScope: analysisScope } }),
+        body: JSON.stringify({ repoUrl: normalizedUrl, scanTier, options: { scanScope: analysisScope } }),
         signal: controller.signal,
       });
       if (response.status === 402) {
@@ -264,6 +262,12 @@ export function ScanWorkspace() {
           }
           if (event === "error") {
             if ("balance" in payload && typeof payload.balance === "number") setFinalTokenBalance(payload.balance);
+            if ("error" in payload && payload.error?.includes("authorization is required")) {
+              const status = await fetch("/api/github/status", { headers: buildTeamAuthHeaders(token, null) })
+                .then((response) => response.ok ? response.json() : null)
+                .catch(() => null);
+              if (status) setGithubStatus(status.status);
+            }
             throw new Error("error" in payload ? `${payload.error}${payload.refunded ? ` Tokens were refunded; balance: ${Number(payload.balance).toLocaleString()} Tokens.` : ""}` : "Scan failed.");
           }
         }
@@ -323,85 +327,83 @@ export function ScanWorkspace() {
 
   return <main className="mx-auto max-w-7xl space-y-6 pb-12">
     <MultiStepLoaderDemo loading={phase === "scanning"} />
-    <section className="overflow-hidden rounded-2xl bg-card p-6 ring-1 ring-border/60 sm:p-8">
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"><div><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Review your code.</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Scan a repository or source file, then review the evidence and decide what to fix.</p></div>{result ? <div className="flex flex-wrap gap-2">{result.sourceType !== "file" ? <LinkedInScanShare repository={result.scan?.repo ?? result.repoUrl.replace(/^https?:\/\/github\.com\//, "")} severity={result.findings[0]?.severity ?? "low"} issues={result.totalFindings} score={score} /> : null}<Button variant="outline" onClick={() => { setResult(null); setPhase("idle"); }}><RotateCw />New scan</Button></div> : null}</div>
-      <Tabs value={scanMode} onValueChange={(value) => setScanMode(value as "repository" | "file")} className="mt-7">
-        <TabsList className="grid w-full max-w-sm grid-cols-2"><TabsTrigger value="repository"><FolderGit2 /> Repository</TabsTrigger><TabsTrigger value="file"><FileCode2 /> Single file</TabsTrigger></TabsList>
-        <TabsContent value="repository" className="mt-5">
-          {githubStatus !== "loading" && githubStatus !== "connected" ? (
-            <div className="mb-5 flex flex-col gap-3 rounded-xl border border-sky-500/25 bg-sky-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-medium">{githubStatus === "expired" ? "Reconnect GitHub to scan private repositories" : "Connect GitHub for full repository access"}</p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">Public repositories can be scanned now. GitHub access adds private repositories and a higher authenticated API limit.</p>
+    <section className="space-y-7">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Review your code.</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Scan a GitHub repository or a single source file.</p>
+        </div>
+        {result && <div className="flex flex-wrap gap-2">
+          {result.sourceType !== "file" && <LinkedInScanShare repository={result.scan?.repo ?? result.repoUrl.replace(/^https?:\/\/github\.com\//, "")} severity={result.findings[0]?.severity ?? "low"} issues={result.totalFindings} score={score} />}
+          <Button variant="glass" onClick={() => { setResult(null); setPhase("idle"); }}><RotateCw />New scan</Button>
+        </div>}
+      </header>
+      <Tabs value={scanMode} onValueChange={(value) => setScanMode(value as "repository" | "file")}>
+        <TabsList aria-label="Scan source" className="gap-1 bg-transparent p-0">
+          <TabsTrigger value="repository" disabled={phase === "scanning"} className="data-[state=active]:bg-white/[0.06]"><FolderGit2 />Repository</TabsTrigger>
+          <TabsTrigger value="file" disabled={phase === "scanning"} className="data-[state=active]:bg-white/[0.06]"><FileCode2 />Single file</TabsTrigger>
+        </TabsList>
+        <TabsContent value="repository" className="mt-5 space-y-7 border-t border-white/10 pt-6">
+          <div>
+            <label htmlFor="repo-url" className="mb-2 block text-sm font-medium">GitHub repository</label>
+            <div className="relative max-w-2xl">
+              <FolderGit2 className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground" />
+              <Input id="repo-url" value={repoUrl} onChange={(event) => setRepoUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && phase !== "scanning") void startScan(); }} placeholder="owner/repository or GitHub URL" disabled={phase === "scanning"} className="h-11 border-white/10 bg-white/[0.03] pl-9 backdrop-blur-sm dark:bg-white/[0.03]" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+            </div>
+            {(githubStatus === "connected" || githubStatus === "limited") && (
+              <GitHubRepositoryPicker onSelect={setRepoUrl} disabled={phase === "scanning"} />
+            )}
+            {githubStatus === "loading" && <p role="status" className="mt-2 text-xs text-muted-foreground">Checking GitHub connection…</p>}
+            {githubStatus !== "loading" && githubStatus !== "connected" && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p className="text-xs text-muted-foreground">Public repositories scan without a connection. Private repositories require GitHub access.</p>
+                <Button type="button" size="sm" variant="glass" onClick={() => void connectGitHub()} disabled={connectingGitHub || phase === "scanning"}>
+                  {connectingGitHub ? <LoaderCircle className="animate-spin" /> : <Github />}
+                  {connectingGitHub ? "Connecting…" : githubStatus === "expired" ? "Reconnect GitHub" : githubStatus === "limited" ? "Grant private repo access" : "Connect GitHub"}
+                </Button>
               </div>
-              <Button type="button" onClick={() => void connectGitHub()} disabled={connectingGitHub} className="shrink-0">
-                {connectingGitHub ? <LoaderCircle className="animate-spin" /> : <Github />}
-                {connectingGitHub ? "Connecting…" : githubStatus === "expired" ? "Reconnect GitHub" : "Connect GitHub"}
-              </Button>
-            </div>
-          ) : null}
-          <fieldset className="mb-5">
+            )}
+          </div>
+          <fieldset disabled={phase === "scanning"}>
             <legend className="text-sm font-medium">Analysis focus</legend>
-
-            <Tabs
-              value={analysisScope}
-              onValueChange={(value) =>
-                setAnalysisScope(value as ScanScope)
-              }
-              className="mt-3"
-            >
-              <TabsList className="grid w-full grid-cols-3">
-                <TabsTrigger value="frontend">Frontend</TabsTrigger>
-                <TabsTrigger value="backend">Backend</TabsTrigger>
-                <TabsTrigger value="all">All</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </fieldset>
-          <fieldset className="mb-5">
-            <legend className="text-sm font-medium">Scan coverage</legend>
-            <div className="mt-2 max-w-xs">
-              <Combobox
-                items={Object.keys(scanTierCatalog)}
-                value={scanTier}
-                onValueChange={(value) => {
-                  if (value) setScanTier(value as ScanTier);
-                }}
-                disabled={phase === "scanning"}
-              >
-                <ComboboxInput
-                  className="h-9 w-full"
-                  aria-label="Scan coverage"
-                />
-                <ComboboxContent>
-                  <ComboboxEmpty>No coverage tier found.</ComboboxEmpty>
-                  <ComboboxList>
-                    {(Object.entries(scanTierCatalog) as Array<[ScanTier, (typeof scanTierCatalog)[ScanTier]]>).map(([tier, details]) => (
-                      <ComboboxItem key={tier} value={tier}>
-                        {details.label} · {details.cost} Tokens
-                      </ComboboxItem>
-                    ))}
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
-            </div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              {(Object.entries(scanTierCatalog) as Array<[ScanTier, (typeof scanTierCatalog)[ScanTier]]>).map(([tier, details]) => (
-                <Card key={tier} className={scanTier === tier ? "border-sky-500/50 bg-sky-500/5" : "bg-black/20"}>
-                  <CardContent className="relative h-full p-3 pr-9">
-                    <span className="flex items-center justify-between gap-2 text-sm font-medium"><span>{details.label}</span><span>{details.cost} Tokens</span></span>
-                    <span className="mt-2 block text-xs leading-5 text-muted-foreground">{scanCheckpointsForScope(analysisScope).slice(0, tier === "high" ? 4 : 3).map((check) => `✓ ${check}`).join(" · ")}</span>
-                  <span className="absolute right-3 top-3">
-                    <HelpTooltip side="bottom" contentClassName="max-h-[70vh] max-w-lg overflow-y-auto p-4">
-                      <span className="block font-medium">{details.label} checkpoints:</span>
-                      <span className="mt-2 block whitespace-pre-line">{scanCheckpointsForScope(analysisScope).map((check) => `• ${check}`).join("\n")}</span>
-                    </HelpTooltip>
-                  </span>
-                  </CardContent>
-                </Card>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(["frontend", "backend", "all"] as const).map((scope) => (
+                <label key={scope} className="cursor-pointer">
+                  <input type="radio" name="analysis-scope" className="peer sr-only" checked={analysisScope === scope} onChange={() => setAnalysisScope(scope)} />
+                  <span className="block rounded-lg border border-transparent px-3 py-2 text-sm capitalize text-muted-foreground transition hover:bg-white/[0.03] peer-checked:border-white/10 peer-checked:bg-white/[0.06] peer-checked:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-60">{scope}</span>
+                </label>
               ))}
             </div>
           </fieldset>
-          <div className="grid gap-3 lg:grid-cols-[1fr_auto]"><div><label htmlFor="repo-url" className="mb-2 block text-sm font-medium">GitHub repository</label><div className="relative"><FolderGit2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input id="repo-url" value={repoUrl} onChange={(event) => setRepoUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && phase !== "scanning") void startScan(); }} placeholder="owner/repository or GitHub URL" disabled={phase === "scanning"} className="h-9 pl-9" aria-describedby="repo-help" autoCapitalize="none" autoCorrect="off" spellCheck={false} /></div><p id="repo-help" className="mt-2 text-xs text-muted-foreground">Paste a public GitHub URL or owner/repository. Krythiq uses read-only API access and does not execute repository code.</p></div>{phase === "scanning" ? <Button size="lg" variant="outline" onClick={() => scanController?.abort()} className="self-end"><CircleStop /> Cancel</Button> : <Button size="lg" onClick={startScan} className="self-end"><ShieldAlert /> {result ? "Rescan" : "Start scan"} · {scanTierCatalog[scanTier].cost} Tokens</Button>}</div>
+          <fieldset disabled={phase === "scanning"}>
+            <legend className="text-sm font-medium">Scan coverage</legend>
+            <div className="mt-3 grid max-w-3xl gap-2.5 sm:grid-cols-3">
+              {(Object.keys(scanTierCatalog) as ScanTier[]).map((tier) => {
+                const details = scanTierCatalog[tier];
+                return <label key={tier} className="cursor-pointer">
+                  <input type="radio" name="scan-tier" className="peer sr-only" checked={scanTier === tier} onChange={() => setScanTier(tier)} />
+                  <span className="block rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 backdrop-blur-sm transition hover:bg-white/[0.06] peer-checked:border-sky-400/55 peer-checked:bg-white/[0.06] peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-60">
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm font-medium">
+                      <span>{details.label.replace(" Scan", "")}</span>
+                      <span className="text-xs text-muted-foreground">{details.cost} Tokens</span>
+                    </span>
+                    <span className="mt-1 block text-xs text-muted-foreground">Up to {details.maxFiles} files</span>
+                  </span>
+                </label>;
+              })}
+            </div>
+            <details className="mt-3 max-w-3xl text-xs text-muted-foreground">
+              <summary className="w-fit cursor-pointer py-1">Coverage details</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5 leading-5">
+                {scanTierCatalog[scanTier].checks.map((check) => <li key={check}>{check}</li>)}
+              </ul>
+            </details>
+          </fieldset>
+          <div className="flex border-t border-white/10 pt-5">
+            {phase === "scanning"
+              ? <Button size="lg" variant="glass" onClick={() => scanController?.abort()}><CircleStop />Cancel</Button>
+              : <Button size="lg" variant="glass" onClick={startScan}><ShieldAlert />{result ? "Rescan" : "Start scan"} · {scanTierCatalog[scanTier].cost} Tokens</Button>}
+          </div>
         </TabsContent>
         <TabsContent value="file" className="mt-5">
           <div className="grid gap-5 lg:grid-cols-[minmax(0,420px)_1fr] lg:items-center">

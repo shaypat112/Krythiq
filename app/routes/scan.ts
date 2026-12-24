@@ -1,3 +1,4 @@
+import { fetchPublicRepositoryContext } from "@/app/lib/server/firecrawl";
 import { runGitHubScanWithToken, type ScanOptions, type Finding, type ScanProgress } from "@/app/services/githubScanner";
 import { decodeUserId, getSupabaseEnv, supabaseFetch } from "@/app/lib/server/supabaseRest";
 import { deliverWebhooks } from "@/app/lib/server/webhooks";
@@ -42,11 +43,16 @@ export async function handleGitHubScan(input: {
       ? "Finalizing static findings without an AI request."
       : "Generating the configured bounded AI review.",
   );
+  const usesPublicContext = result.publicRepository && input.aiSettings.aiUsageLevel !== "minimal" && (
+    Boolean(process.env.GROQ_API_KEY?.trim()) || (input.scanScope !== "frontend" && Boolean(process.env.MISTRAL_API_KEY?.trim()))
+  );
+  const publicContext = usesPublicContext ? await fetchPublicRepositoryContext(result.repoName) : null;
   const [intelligence, aiReview, semanticSimilarity] = await Promise.all([
     input.aiSettings.aiUsageLevel !== "minimal" && input.scanScope !== "frontend"
       ? generateScanIntelligence({
           repoName: result.repoName,
           profile: result.profile,
+          publicContext,
           findings: result.findings,
           model: input.options?.aiModel,
           scanTier: input.options?.scanTier ?? "mid",
@@ -56,6 +62,7 @@ export async function handleGitHubScan(input: {
     generateGrokUiReview({
       repoName: result.repoName,
       scope: input.scanScope,
+      publicContext,
       settings: input.aiSettings,
       files: result.aiFiles,
       scanTier: input.options?.scanTier ?? "mid",

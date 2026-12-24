@@ -1,4 +1,7 @@
 import path from "path";
+import { createHash } from "node:crypto";
+import { canRetryGitHubPublicly, GitHubReadError, readGitHub } from "@/app/lib/server/github-read";
+import { logServerError } from "@/app/lib/server/logger";
 import { scannerPolicy, securityRuleRegistry } from "@/app/lib/scanner/rules/registry";
 import { scanLevelConfig, type ScanTier } from "@/app/lib/scanner/scan-levels";
 import type { ScanScope } from "@/app/lib/ai-settings";
@@ -108,12 +111,12 @@ type ScanStage =
 export type ScanProgress = (stage: ScanStage, detail: string) => void;
 
 function isValidGitHubUrl(repoUrl: string) {
-  const pattern = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?:\.git)?\/?$/;
-  return pattern.test(repoUrl.trim());
+  const pattern = /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/?$/;
+  return typeof repoUrl === "string" && pattern.test(repoUrl.trim()) && !/\/\.{0,2}$/.test(extractRepoName(repoUrl));
 }
 
 function extractRepoName(repoUrl: string) {
-  const trimmed = repoUrl.replace(/\/$/, "").replace(/\.git$/, "");
+  const trimmed = repoUrl.trim().replace(/\/$/, "").replace(/\.git$/, "");
   const parts = trimmed.split("/");
   return parts.slice(-2).join("/");
 }
@@ -491,25 +494,50 @@ export async function runGitHubScanWithToken(
   onProgress?.("validating", "Repository URL validated. Preparing read-only GitHub API access.");
   const repoName = extractRepoName(repoUrl);
   const [owner, repo] = repoName.split("/");
-  const token = providerToken ?? process.env.GITHUB_TOKEN;
-  const headers: HeadersInit = {
-    Accept: "application/vnd.github+json",
-    "User-Agent": "krythiq-scanner",
-    "X-GitHub-Api-Version": "2022-11-28",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+  const repositoryEndpoint = `/repos/${owner}/${repo}`;
+  let userToken = providerToken;
+  let publicRepository = false;
+  let repositoryLoaded = false;
+  let anonymousLimit: GitHubReadError | undefined;
 
   const githubRequest = async <T>(endpoint: string): Promise<T> => {
-    const response = await fetch(`https://api.github.com${endpoint}`, {
-      headers,
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      const requestError = new Error(`GitHub API request failed (${response.status}).`) as Error & { status?: number };
-      requestError.status = response.status;
-      throw requestError;
+    if (userToken) {
+      try {
+        return await readGitHub<T>(endpoint, userToken);
+      } catch (error) {
+        if (!canRetryGitHubPublicly(error) || (repositoryLoaded && !publicRepository)) throw error;
+        // A missing path or forbidden response does not invalidate a token globally.
+        if (error instanceof GitHubReadError && (error.status === 401 || error.rateLimited)) userToken = undefined;
+      }
     }
-    return response.json() as Promise<T>;
+
+    try {
+      if (anonymousLimit) throw anonymousLimit;
+      const result = await readGitHub<T>(endpoint);
+      if (endpoint === repositoryEndpoint) userToken = undefined;
+      return result;
+    } catch (error) {
+      if (!(error instanceof GitHubReadError) || !error.rateLimited) throw error;
+      anonymousLimit = error;
+      const publicToken = process.env.GITHUB_TOKEN?.trim();
+      if (!publicToken || publicToken === providerToken) throw error;
+
+      // A shared credential must never grant access to a private repository.
+      try {
+        const metadata = await readGitHub<{ private: boolean; visibility?: string }>(repositoryEndpoint, publicToken);
+        if (metadata.private !== false || (metadata.visibility && metadata.visibility !== "public")) {
+          throw new GitHubReadError(404, false);
+        }
+        return endpoint === repositoryEndpoint ? metadata as T : await readGitHub<T>(endpoint, publicToken);
+      } catch (fallbackError) {
+        // The anonymous rate limit is the only confirmed failure when the
+        // configured fallback cannot verify public access.
+        if (!repositoryLoaded || (fallbackError instanceof GitHubReadError && fallbackError.status === 401)) {
+          throw error;
+        }
+        throw fallbackError;
+      }
+    }
   };
 
   try {
@@ -517,7 +545,9 @@ export async function runGitHubScanWithToken(
     const repository = await githubRequest<{
       description: string | null; default_branch: string; visibility?: string; private: boolean;
       stargazers_count: number; forks_count: number; open_issues_count: number; size: number; pushed_at: string | null;
-    }>(`/repos/${owner}/${repo}`);
+    }>(repositoryEndpoint);
+    publicRepository = repository.private === false && (!repository.visibility || repository.visibility === "public");
+    repositoryLoaded = true;
     const languageBytes = await githubRequest<Record<string, number>>(`/repos/${owner}/${repo}/languages`);
     const tree = await githubRequest<{
       sha: string;
@@ -562,6 +592,10 @@ export async function runGitHubScanWithToken(
     for (let index = 0; index < blobs.length; index += 10) {
       const batch = blobs.slice(index, index + 10);
       const loaded = await Promise.all(batch.map(async (blob) => {
+        if (publicRepository) {
+          const content = await readPublicBlob(owner, repo, repository.default_branch, blob);
+          if (content !== null) return { path: blob.path, content };
+        }
         const data = await githubRequest<{ content: string; encoding: string }>(`/repos/${owner}/${repo}/git/blobs/${blob.sha}`);
         if (data.encoding !== "base64") return null;
         return { path: blob.path, content: Buffer.from(data.content.replace(/\n/g, ""), "base64").toString("utf8") };
@@ -623,6 +657,7 @@ export async function runGitHubScanWithToken(
       repoName,
       findings,
       profile,
+      publicRepository,
       systemDesign,
       aiFiles: analysisFiles.map((file) => ({
         path: file.path,
@@ -633,22 +668,61 @@ export async function runGitHubScanWithToken(
       comparison,
     };
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    const lowerMessage = message.toLowerCase();
-    const status = typeof error === "object" && error !== null && "status" in error
-      ? Number((error as { status?: unknown }).status)
-      : 0;
-    if (
-      status === 401 || status === 403 || status === 404 ||
-      lowerMessage.includes("authentication")
-    ) {
-      throw new Error("GitHub authorization is required to access this repository.");
+    logServerError("github.scan_read_failed", error, {
+      repositoryLoaded,
+      publicRepository,
+      status: error instanceof GitHubReadError ? error.status : undefined,
+      rateLimited: error instanceof GitHubReadError ? error.rateLimited : undefined,
+    });
+    if (error instanceof GitHubReadError) {
+      if (error.rateLimited) throw new Error("GitHub rate limit reached. Wait and try the scan again.");
+      if ([403, 404].includes(error.status) && !repositoryLoaded) {
+        throw new Error("GitHub repository was not found or authorization is required to access it.");
+      }
+      if ([401, 403, 404].includes(error.status) && !publicRepository) {
+        throw new Error("GitHub authorization is required to access this repository.");
+      }
+      if (error.status === 409) throw new Error("GitHub repository is empty. Add at least one commit to scan.");
     }
-    if (status === 429 || lowerMessage.includes("rate limit")) {
-      throw new Error("GitHub rate limit reached. Wait and try the scan again.");
-    }
-    if (message.includes("too large")) throw error;
+    if (error instanceof Error && (error.message.includes("too large") || error.message === "Scan cancelled.")) throw error;
     throw new Error("Scan failed.");
+  }
+}
+
+async function readPublicBlob(
+  owner: string,
+  repo: string,
+  branch: string,
+  blob: { path: string; size?: number; sha: string },
+) {
+  if (blob.size === undefined) return null;
+  const filePath = blob.path.split("/").map(encodeURIComponent).join("/");
+  try {
+    const response = await fetch(
+      `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${encodeURIComponent(branch)}/${filePath}`,
+      { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000) },
+    );
+    if (!response.ok || !response.body) return null;
+    const reader = response.body.getReader();
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > blob.size) return null;
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+    const content = Buffer.concat(chunks);
+    // The branch may have moved since the tree was read. Verify against that tree.
+    const sha = createHash("sha1").update(`blob ${bytes}\0`).update(content).digest("hex");
+    return sha === blob.sha ? content.toString("utf8") : null;
+  } catch {
+    return null;
   }
 }
 

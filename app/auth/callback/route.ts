@@ -1,3 +1,4 @@
+import { logServerError } from "@/app/lib/server/logger";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { adminSupabaseFetch } from "@/app/lib/server/admin";
@@ -78,7 +79,9 @@ export async function GET(request: NextRequest) {
   }).catch(() => undefined);
 
   if (authData.session?.provider_token && data.user.identities?.some((identity) => identity.provider === "github")) {
-    await saveGitHubConnection(data.user.id, authData.session.provider_token).catch(() => undefined);
+    await saveGitHubConnection(data.user.id, authData.session.provider_token).catch((error) => {
+      logServerError("github.oauth_persistence_failed", error);
+    });
   }
 
   if (referralCode) {

@@ -37,8 +37,6 @@ type Sample = [number, number];
 type Drag = {
   id: number;
   x0: number;
-  slot: number;
-  onThumb: boolean;
   live: boolean;
   offset: number;
   w: number;
@@ -54,7 +52,6 @@ const HANDOFF = 0.105;
 const FLICK = 110;
 const MAX_VELOCITY = 2000;
 const DEADZONE = 4;
-const SLOP = 10;
 const RUBBER = 0.55;
 const SIZES: Record<RubberSegmentSize, { height: number; font: number; pad: number; min: number }> = {
   sm: { height: 28, font: 12, pad: 10, min: 36 },
@@ -122,6 +119,7 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
   const committed = useRef(index);
   const handoff = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const drag = useRef<Drag | null>(null);
+  const suppressPointerClick = useRef(false);
   const gen = useRef(0);
 
   const edgeL = useMotionValue(0);
@@ -234,28 +232,26 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
 
   const localX = (e: { clientX: number }) => e.clientX - (box.current ? box.current.left : 0) - inset;
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>, i: number) => {
-    if (disabled || drag.current || e.button !== 0) return;
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    suppressPointerClick.current = false;
+    if (!draggable || disabled || drag.current || e.button !== 0 || e.pointerType === 'touch') return;
     box.current = trackRef.current?.getBoundingClientRect() ?? null;
+    const x = localX(e);
+    if (x < edgeL.get() || x > edgeR.get()) return;
+
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {}
-    const x = localX(e);
-    const onThumb = draggable && x >= edgeL.get() && x <= edgeR.get();
-    drag.current = { id: e.pointerId, x0: x, slot: i, onThumb, live: false, offset: 0, w: 0, hist: [[e.timeStamp, x]] };
-    if (onThumb) {
-      clearTimeout(handoff.current);
-      gen.current += 1;
-      edgeL.stop();
-      edgeR.stop();
-    } else if (!reduce) {
-      e.currentTarget.dataset.pressed = '';
-    }
+    drag.current = { id: e.pointerId, x0: x, live: false, offset: 0, w: 0, hist: [[e.timeStamp, x]] };
+    clearTimeout(handoff.current);
+    gen.current += 1;
+    edgeL.stop();
+    edgeR.stop();
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (!d || e.pointerId !== d.id || !d.onThumb) return;
+    if (!d || e.pointerId !== d.id) return;
     const x = localX(e);
     d.hist.push([e.timeStamp, x]);
     if (d.hist.length > 8) d.hist.shift();
@@ -286,30 +282,20 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
   };
 
   const release = () => {
-    const d = drag.current as Drag;
     drag.current = null;
     if (trackRef.current) delete trackRef.current.dataset.held;
-    const el = itemRefs.current[d.slot];
-    if (el) delete el.dataset.pressed;
-    return d;
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d || e.pointerId !== d.id) return;
     release();
-    const x = localX(e);
     if (!d.live) {
-      if (Math.abs(x - d.x0) <= SLOP && d.slot !== committed.current) {
-        const from = committed.current;
-        commit(d.slot);
-        travel(from, d.slot);
-      } else if (d.onThumb) {
-        if (reduce) jumpTo(committed.current);
-        else land(committed.current, null, false, false);
-      }
+      if (reduce) jumpTo(committed.current);
+      else land(committed.current, null, false, false);
       return;
     }
+    suppressPointerClick.current = true;
     const v = velocityOf(d.hist, e.timeStamp);
     const flick = Math.abs(v) > FLICK;
     let to = nearestSlot(slots.current, (edgeL.get() + edgeR.get()) / 2 + project(v, glide));
@@ -323,7 +309,6 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
     const d = drag.current;
     if (!d || e.pointerId !== d.id) return;
     release();
-    if (!d.onThumb) return;
     if (reduce) jumpTo(committed.current);
     else land(committed.current, null, false, false);
   };
@@ -395,11 +380,11 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
           data-active={i === index ? "" : undefined}
           tabIndex={i === index ? 0 : -1}
           disabled={disabled}
-          className="inline-flex h-[calc(var(--rs-h)-var(--rs-inset)*2)] min-w-[var(--rs-min)] items-center justify-center gap-1.5 m-0 border-0 bg-transparent px-[min(var(--rs-pad),max(6px,5vw_-_7px))] tracking-[-0.015em] py-0 rounded-[var(--rs-thumb-radius)] [font-family:inherit] text-[length:var(--rs-font)] font-medium leading-none whitespace-nowrap outline-none [transition:opacity_160ms_ease,transform_160ms_var(--rs-ease-out)] motion-reduce:[transition:opacity_160ms_ease] cursor-pointer [color:var(--rs-ink)] opacity-70 data-[active]:cursor-default group-data-[draggable]:data-[active]:cursor-grab group-data-[held]:cursor-grabbing data-[pressed]:[transform:scale(0.96)] focus-visible:[outline:1.5px_solid_color-mix(in_srgb,var(--rs-thumb)_50%,transparent)] focus-visible:outline-offset-[5px] [@media(hover:hover)_and_(pointer:fine)]:[&:not([data-active]):hover]:opacity-90"
-          onPointerDown={e => handlePointerDown(e, i)}
+          className="inline-flex h-[calc(var(--rs-h)-var(--rs-inset)*2)] min-w-[var(--rs-min)] items-center justify-center gap-1.5 m-0 border-0 bg-transparent px-[min(var(--rs-pad),max(6px,5vw_-_7px))] tracking-[-0.015em] py-0 rounded-[var(--rs-thumb-radius)] [font-family:inherit] text-[length:var(--rs-font)] font-medium leading-none whitespace-nowrap outline-none [transition:opacity_160ms_ease,transform_160ms_var(--rs-ease-out)] motion-reduce:[transition:opacity_160ms_ease] cursor-pointer [color:var(--rs-ink)] opacity-70 data-[active]:cursor-default group-data-[draggable]:data-[active]:cursor-grab group-data-[held]:cursor-grabbing focus-visible:[outline:1.5px_solid_color-mix(in_srgb,var(--rs-thumb)_50%,transparent)] focus-visible:outline-offset-[5px] [@media(hover:hover)_and_(pointer:fine)]:[&:not([data-active]):hover]:opacity-90"
+          onPointerDown={handlePointerDown}
           onKeyDown={handleKeyDown}
           onClick={e => {
-            if (e.detail !== 0 || i === index) return;
+            if ((e.detail !== 0 && suppressPointerClick.current) || i === index) return;
             commit(i);
             travel(index, i);
           }}

@@ -27,11 +27,15 @@
     "local:status": "node scripts/local-docker.mjs status",
     "test:local": "node scripts/local-docker.mjs test",
     "check:unused": "knip",
-    "test": "node --experimental-strip-types --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/content-security-policy.test.mjs tests/security/eslint-directory-matching.test.mjs tests/security/workspace-publishing.test.mjs && npm run test:security-outbound && node scripts/local-docker.mjs contracts --if-present",
-    "check:maintenance": "npm run lint && npm run typecheck && npm run check:unused && npm test",
+    "test": "npm run test:unit && node scripts/local-docker.mjs contracts --if-present",
+    "check:maintenance": "npm run lint && npm run format:check && npm run typecheck && npm run check:unused && npm test",
     "test:cli-db": "bash postgres/test-cli-session-db.sh",
     "local:schema": "node scripts/local-docker.mjs schema",
-    "test:database": "node scripts/local-docker.mjs contracts"
+    "test:database": "node scripts/local-docker.mjs contracts",
+    "test:unit": "node --experimental-strip-types --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
+    "test:e2e": "playwright test",
+    "format:check": "prettier --check \"app/landing-page/landing.module.css\" \"app/landing-page/components/{ReportPreview,TerminalPreview,TypedHeadline}.tsx\" app/components/SiteFooter.tsx app/scan/github-repository-picker.tsx playwright.config.ts tests/e2e .github/workflows/security.yml"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -63,15 +67,18 @@
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "^16.5.0",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.6.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.0",
     "fast-glob": "file:tools/eslint-glob",
     "knip": "^6.41.0",
     "postcss": "^8.5.31",
+    "prettier": "3.10.3",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3"
   },
@@ -83,13 +90,13 @@
     "brace-expansion@1.x": "1.1.21",
     "brace-expansion@>=4": "5.0.12",
     "fast-uri": "3.1.9",
-    "esbuild": "^0.28.1",
+    "esbuild": "$esbuild",
     "es-toolkit": "1.53.1",
     "js-yaml": "4.3.2",
     "nanoid": "3.3.18",
     "postcss": "$postcss",
     "source-map-js": "^1.2.2",
     "sharp": "^0.35.5",
-    "@modelcontextprotocol/server": "2.3.1"
+    "@modelcontextprotocol/server": "2.6.0"
   }
 }

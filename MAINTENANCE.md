@@ -30,16 +30,39 @@ React Three Fiber or Three.js.
 
 ## Repeatable checks
 
-Run `npm run check:maintenance` for application lint, TypeScript, complete Knip
-analysis, and local security/contract/unit tests. Run `npm run build` for the
-production build. In `backend`, run `npm run typecheck`, `npm run lint`, and
-`npm test` (which also builds the CLI). CI now runs these checks.
+Run these checks from the repository root:
 
-Fresh installs use the same npm version as CI. The application maintenance check includes public application tests and private database contracts when the local files are available. Database integration checks and Docker smoke tests run separately.
+| Check | Local command |
+| --- | --- |
+| ESLint and Prettier | `npm run lint && npm run format:check` |
+| Strict TypeScript and Next.js route types | `npm run typecheck` |
+| Unit and integration tests with Node coverage for imported modules | `npm run test:coverage` |
+| Tests plus local private database contracts when present | `npm test` |
+| Production build | `npm run build` |
+| Landing-page browser tests | `npx playwright install chromium`, then `npm run test:e2e` |
+| Dependency audit | `npm audit --audit-level=low && npm --prefix backend audit --audit-level=low` |
 
-The application suite includes a regression check that the retired routes and
-APIs are absent. Existing database contract tests validate source contracts;
-they do not connect to a database.
+Prettier checks the updated landing components and stylesheet, shared footer,
+repository picker, browser tests, and CI workflow.
+The browser suite checks the navigation, hero, all four report tabs, section
+layouts, and viewport overflow at 320, 375, 390, 430, and 768 px. It also checks
+the two-column desktop hero. The scan selector tests use a mock session and
+repository responses. For a self-contained local browser run, build with
+`NEXT_PUBLIC_SUPABASE_URL=https://krythiq-test.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=landing-smoke-test npm run build` before `npm run test:e2e`.
+Set `PLAYWRIGHT_PORT` if the default port is busy, or
+`PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome.
+
+GitHub Actions runs lint and format, type checking, unit and integration tests,
+the production build and browser smoke tests, CLI checks, and dependency
+audits in parallel. It runs the browser tests against the production build with
+placeholder public Supabase values, so the public landing tests need no secrets.
+Knip runs as a non-blocking report while existing unused-code findings are
+addressed. To run the CLI validation locally, run `npm run typecheck`,
+`npm run lint`, and `npm test` in `backend`. The last command also builds the
+CLI.
+
+Database source contract tests validate schema definitions and do not connect to
+a database. Database integration and Docker smoke tests run separately.
 
 ## Remaining maintenance findings
 

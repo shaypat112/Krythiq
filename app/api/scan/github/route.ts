@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveGitHubToken } from "@/app/lib/server/githubConnection";
+import { resolveScanGitHubToken } from "@/app/lib/server/githubConnection";
 import { handleGitHubScan } from "@/app/routes/scan";
 import {
   extractSelectedTeamId,
@@ -58,9 +58,8 @@ export async function POST(request: Request) {
     if (!scanTier) {
       return NextResponse.json({ error: "Choose a valid scan tier.", code: "INVALID_SCAN_TIER" }, { status: 400 });
     }
-    const suppliedProviderToken = typeof body?.providerToken === "string" ? body.providerToken : undefined;
-    const { accessToken, userId } = requireRequestAuth(request);
-    const providerToken = await resolveGitHubToken(userId, suppliedProviderToken).catch(() => undefined);
+    const verified = await requireVerifiedRequestAuth(request);
+    const { accessToken, userId } = verified;
     accessTokenForFailure = accessToken;
     const selectedTeamId = extractSelectedTeamId(request);
 
@@ -85,7 +84,6 @@ export async function POST(request: Request) {
       readScanScope(body?.options?.scanScope) ?? aiSettings.defaultScanScope;
     const options = { ...(body?.options ?? {}), scanTier, scanScope };
 
-    const verified = await requireVerifiedRequestAuth(request);
     const idempotencyKey = readIdempotencyKey(request);
     if (!idempotencyKey) {
       return NextResponse.json({ error: "A valid Idempotency-Key header is required.", code: "INVALID_IDEMPOTENCY_KEY" }, { status: 400 });
@@ -99,14 +97,25 @@ export async function POST(request: Request) {
     }
     chargedUserId = verified.userId;
     chargeKey = idempotencyKey;
+    const providerToken = await resolveScanGitHubToken(userId);
 
     logServerInfo("scan.started", { transport: wantsEvents ? "sse" : "json" });
 
+    const refund = (message: string) => refundTokenUsage(verified.userId, idempotencyKey, message).catch((error) => {
+      logServerError("scan.refund_failed", error);
+      return undefined;
+    });
+
     if (wantsEvents) {
+      let cancelled = false;
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
+        cancel() {
+          cancelled = true;
+        },
         async start(controller) {
           const send = (event: string, data: unknown) => {
+            if (cancelled) return;
             controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
           };
           try {
@@ -118,18 +127,22 @@ export async function POST(request: Request) {
               providerToken,
               aiSettings,
               scanScope,
-              onProgress: (stage, detail) => send("progress", { stage, detail }),
+              onProgress: (stage, detail) => {
+                if (cancelled) throw new Error("Scan cancelled.");
+                send("progress", { stage, detail });
+              },
             });
             const finalBalance = await completeTokenUsage(verified.userId, idempotencyKey, result as unknown as Record<string, unknown>);
+            chargedUserId = undefined;
             send("complete", { ...result, scanTier, includedChecks: scanCheckpointsForScope(scanScope), tokenCharge: { cost: reservation.token_cost, balance: Number(finalBalance) } });
             logServerInfo("scan.completed", { findings: result.totalFindings });
           } catch (error) {
-            const refundedBalance = await refundTokenUsage(verified.userId, idempotencyKey, getErrorMessage(error)).catch(() => undefined);
+            const refundedBalance = chargedUserId ? await refund(getErrorMessage(error)) : undefined;
             logServerError("scan.failed", error);
             await notifyFailure(getErrorMessage(error));
-            send("error", { error: getErrorMessage(error), refunded: true, balance: refundedBalance === undefined ? undefined : Number(refundedBalance) });
+            send("error", { error: getErrorMessage(error), refunded: refundedBalance !== undefined, balance: refundedBalance === undefined ? undefined : Number(refundedBalance) });
           } finally {
-            controller.close();
+            if (!cancelled) controller.close();
           }
         },
       });
@@ -144,12 +157,15 @@ export async function POST(request: Request) {
 
     const result = await handleGitHubScan({ repoUrl, options, accessToken, teamId: selectedTeamId, providerToken, aiSettings, scanScope });
     const finalBalance = await completeTokenUsage(verified.userId, idempotencyKey, result as unknown as Record<string, unknown>);
+    chargedUserId = undefined;
     logServerInfo("scan.completed", { findings: result.totalFindings });
 
     return NextResponse.json({ ...result, scanTier, includedChecks: scanCheckpointsForScope(scanScope), tokenCharge: { cost: reservation.token_cost, balance: Number(finalBalance) } });
   } catch (error) {
     if (chargedUserId && chargeKey) {
-      await refundTokenUsage(chargedUserId, chargeKey, getErrorMessage(error)).catch(() => undefined);
+      await refundTokenUsage(chargedUserId, chargeKey, getErrorMessage(error)).catch((refundError) => {
+        logServerError("scan.refund_failed", refundError);
+      });
     }
     if (error instanceof RequestAuthError) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -165,6 +181,9 @@ export async function POST(request: Request) {
     }
     if (message.includes("rate limit")) {
       return NextResponse.json({ error: message }, { status: 429 });
+    }
+    if (message.includes("repository is empty")) {
+      return NextResponse.json({ error: message }, { status: 409 });
     }
     if (message.includes("too large")) {
       return NextResponse.json({ error: message }, { status: 500 });

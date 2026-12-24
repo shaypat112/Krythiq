@@ -12,17 +12,17 @@ export function BrandLogo({
   return (
     <span
       className={cn(
-        "relative inline-block shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#0b1016]",
+        "relative inline-block shrink-0",
         className,
       )}
     >
       <Image
-        src="/krythiq_logo.jpeg"
+        src="/krythiq-mark.png"
         alt=""
         fill
-        priority={priority}
+        loading={priority ? "eager" : undefined}
         sizes="48px"
-        className="scale-[1.7] object-cover object-center"
+        className="object-contain"
       />
     </span>
   );

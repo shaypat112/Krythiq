@@ -5,6 +5,7 @@
       "entry": [
         "scripts/**/*.mjs",
         "tests/**/*.mjs",
+        "tests/e2e/**/*.spec.ts",
         "app/**/*.test.mjs",
         "krythiq.config.mjs"
       ],
