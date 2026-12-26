@@ -24,7 +24,7 @@ function serializeConnection(row: Record<string, unknown>) {
 
 export async function GET(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const teamId = extractSelectedTeamId(request);
     const teamFilter = teamId ? `team_id=eq.${encodeURIComponent(teamId)}` : "team_id=is.null";
     const response = await supabaseFetch(
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const teamId = extractSelectedTeamId(request);
     const body = await request.json();
     const providerId = typeof body?.providerId === "string" ? body.providerId : "";
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const teamId = extractSelectedTeamId(request);
     const providerId = new URL(request.url).searchParams.get("providerId") ?? "";
     if (!getIntegrationProvider(providerId)) return NextResponse.json({ error: "Unknown integration provider." }, { status: 400 });

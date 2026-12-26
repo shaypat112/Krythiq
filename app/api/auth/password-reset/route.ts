@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { isValidEmail, normalizeEmail } from "@/app/lib/auth-validation";
 import { isEmailConfigured, sendPasswordResetEmail } from "@/app/lib/server/email";
 import { logServerError } from "@/app/lib/server/logger";
+import { publicAppOrigin } from "@/app/lib/public-origin";
 
 export const runtime = "nodejs";
 
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Password recovery is temporarily unavailable." }, { status: 503 });
     }
 
-    const origin = process.env.NEXT_PUBLIC_SITE_URL?.trim() || new URL(request.url).origin;
+    const origin = publicAppOrigin(request);
     const redirectTo = new URL("/auth?mode=reset", origin).toString();
     const supabase = createClient(url, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },

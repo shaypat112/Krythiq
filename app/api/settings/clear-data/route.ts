@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const { scope } = await request.json();
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
 
     const env = getSupabaseEnv();
     const target = scope ?? "all";
@@ -22,8 +22,7 @@ export async function POST(request: Request) {
         accessToken,
       });
       if (!res.ok) {
-        const text = await res.text();
-        return NextResponse.json({ error: text }, { status: 500 });
+        return NextResponse.json({ error: "Unable to clear scan history." }, { status: 500 });
       }
     }
 
@@ -33,8 +32,7 @@ export async function POST(request: Request) {
         accessToken,
       });
       if (!res.ok) {
-        const text = await res.text();
-        return NextResponse.json({ error: text }, { status: 500 });
+        return NextResponse.json({ error: "Unable to clear notifications." }, { status: 500 });
       }
     }
 

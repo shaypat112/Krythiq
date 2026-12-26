@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "rulesetVersion": "2026.07.24",
+  "rulesetVersion": "2026.12.26",
   "rules": [
     {
       "id": "EVAL",
@@ -10,7 +10,8 @@
       "score": 75,
       "category": "code",
       "message": "eval() detected — possible code injection",
-      "suggestion": "Avoid eval() and use safer parsing."
+      "suggestion": "Avoid eval() and use safer parsing.",
+      "validator": "skip_comment"
     },
     {
       "id": "XSS_RISK",
@@ -20,17 +21,19 @@
       "score": 55,
       "category": "code",
       "message": "dangerouslySetInnerHTML usage detected",
-      "suggestion": "Sanitize user input before rendering."
+      "suggestion": "Sanitize user input before rendering.",
+      "validator": "skip_comment"
     },
     {
       "id": "CMD_INJECTION",
-      "pattern": "child_process.*exec\\s*\\(",
+      "pattern": "(?:child_process.*exec(?:Sync)?\\s*\\(|\\bexecSync\\s*\\()",
       "flags": "g",
       "severity": "high",
       "score": 75,
       "category": "code",
-      "message": "exec() usage detected",
-      "suggestion": "Use spawn with arguments instead."
+      "message": "Shell command execution detected",
+      "suggestion": "Use spawn with an argument array and never interpolate untrusted input into a shell command.",
+      "validator": "skip_comment"
     },
     {
       "id": "HARDCODED_SECRET",
@@ -40,7 +43,8 @@
       "score": 75,
       "category": "secrets",
       "message": "Possible hardcoded credential",
-      "suggestion": "Move secrets to environment variables."
+      "suggestion": "Move secrets to environment variables.",
+      "validator": "non_placeholder_secret"
     },
     {
       "id": "WEAK_CRYPTO",
@@ -50,7 +54,8 @@
       "score": 55,
       "category": "code",
       "message": "Weak cryptographic hash usage detected",
-      "suggestion": "Use SHA-256 or a password-specific KDF such as Argon2id, scrypt, or bcrypt."
+      "suggestion": "Use SHA-256 or a password-specific KDF such as Argon2id, scrypt, or bcrypt.",
+      "validator": "skip_comment"
     },
     {
       "id": "INSECURE_RANDOMNESS",
@@ -60,7 +65,8 @@
       "score": 55,
       "category": "code",
       "message": "Math.random() is not cryptographically secure",
-      "suggestion": "Use crypto.randomUUID() or crypto.getRandomValues() for security-sensitive values."
+      "suggestion": "Use crypto.randomUUID() or crypto.getRandomValues() for security-sensitive values.",
+      "validator": "security_sensitive_random"
     },
     {
       "id": "TLS_VALIDATION_DISABLED",
@@ -70,7 +76,8 @@
       "score": 75,
       "category": "code",
       "message": "TLS certificate validation is disabled",
-      "suggestion": "Keep certificate validation enabled and configure a trusted CA when necessary."
+      "suggestion": "Keep certificate validation enabled and configure a trusted CA when necessary.",
+      "validator": "skip_comment"
     },
     {
       "id": "TLS_VALIDATION_DISABLED_PYTHON",
@@ -80,7 +87,8 @@
       "score": 75,
       "category": "code",
       "message": "TLS certificate validation may be disabled",
-      "suggestion": "Keep certificate validation enabled and configure a trusted CA when necessary."
+      "suggestion": "Keep certificate validation enabled and configure a trusted CA when necessary.",
+      "validator": "skip_comment"
     },
     {
       "id": "UNSAFE_DESERIALIZATION",
@@ -90,7 +98,8 @@
       "score": 75,
       "category": "code",
       "message": "Potentially unsafe deserialization detected",
-      "suggestion": "Use a safe loader and never deserialize untrusted input."
+      "suggestion": "Use a safe loader and never deserialize untrusted input.",
+      "validator": "skip_comment"
     },
     {
       "id": "SHELL_INJECTION",
@@ -100,7 +109,8 @@
       "score": 75,
       "category": "code",
       "message": "Python subprocess executes through a shell",
-      "suggestion": "Pass an argument array with shell=False and validate any user-controlled values."
+      "suggestion": "Pass an argument array with shell=False and validate any user-controlled values.",
+      "validator": "skip_comment"
     },
     {
       "id": "DOM_XSS_RISK",
@@ -110,27 +120,30 @@
       "score": 55,
       "category": "code",
       "message": "Direct HTML assignment detected",
-      "suggestion": "Prefer textContent or sanitize trusted markup before assigning HTML."
+      "suggestion": "Prefer textContent or sanitize trusted markup before assigning HTML.",
+      "validator": "skip_comment"
     },
     {
       "id": "SQL_INJECTION",
-      "pattern": "(?:query|execute|raw)\\s*\\(\\s*`[^`]*\\$\\{",
+      "pattern": "(?:query|execute|raw)\\s*\\(\\s*(?:`[^`]*\\$\\{|[\"'][^\"']*[\"']\\s*\\+)",
       "flags": "gi",
       "severity": "critical",
       "score": 95,
       "category": "code",
       "message": "Dynamic value interpolated into a database query",
-      "suggestion": "Use parameterized queries and bind every user-controlled value."
+      "suggestion": "Use parameterized queries and bind every user-controlled value.",
+      "validator": "skip_comment"
     },
     {
       "id": "SSRF_RISK",
-      "pattern": "\\b(?:fetch|axios\\.(?:get|post)|requests\\.(?:get|post))\\s*\\(\\s*(?:req(?:uest)?\\.|params\\.|body\\.)",
+      "pattern": "\\b(?:fetch|axios\\.(?:get|post)|requests\\.(?:get|post))\\s*\\(\\s*(?:req(?:uest)?\\.|params\\.|body\\.|query\\.)",
       "flags": "gi",
       "severity": "high",
       "score": 75,
       "category": "code",
       "message": "Request-derived URL passed to an outbound HTTP client",
-      "suggestion": "Allowlist destinations, block private network ranges, and parse URLs before connecting."
+      "suggestion": "Allowlist destinations, block private network ranges, and parse URLs before connecting.",
+      "validator": "skip_comment"
     },
     {
       "id": "INSECURE_PERMISSIONS",
@@ -140,7 +153,8 @@
       "score": 75,
       "category": "code",
       "message": "World-writable file permissions detected",
-      "suggestion": "Grant the minimum required owner and group permissions."
+      "suggestion": "Grant the minimum required owner and group permissions.",
+      "validator": "skip_comment"
     },
     {
       "id": "SENSITIVE_DATA_LOG",
@@ -150,7 +164,8 @@
       "score": 75,
       "category": "secrets",
       "message": "Sensitive authentication data may be written to logs",
-      "suggestion": "Remove the log or redact sensitive fields before structured logging."
+      "suggestion": "Remove the log or redact sensitive fields before structured logging.",
+      "validator": "skip_comment"
     },
     {
       "id": "AUTH_METADATA_TRUST",
@@ -160,7 +175,8 @@
       "score": 75,
       "category": "code",
       "message": "Authorization may trust user-editable account metadata",
-      "suggestion": "Read authorization claims from protected server-managed metadata or a policy-controlled membership table."
+      "suggestion": "Read authorization claims from protected server-managed metadata or a policy-controlled membership table.",
+      "validator": "skip_comment"
     },
     {
       "id": "PERMISSIVE_CORS",
@@ -170,7 +186,288 @@
       "score": 55,
       "category": "code",
       "message": "Permissive cross-origin policy detected",
-      "suggestion": "Allowlist trusted origins and never combine wildcard origins with credentialed requests."
+      "suggestion": "Allowlist trusted origins and never combine wildcard origins with credentialed requests.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "PRIVATE_KEY",
+      "pattern": "-----BEGIN (?:RSA |OPENSSH |EC |DSA |ENCRYPTED )?PRIVATE KEY-----",
+      "flags": "g",
+      "severity": "critical",
+      "score": 95,
+      "category": "secrets",
+      "message": "Private key material is present in source",
+      "suggestion": "Remove the key from version control, rotate it immediately, and load secrets from a managed secret store."
+    },
+    {
+      "id": "GITHUB_TOKEN_EXPOSED",
+      "pattern": "\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b",
+      "flags": "g",
+      "severity": "critical",
+      "score": 95,
+      "category": "secrets",
+      "message": "GitHub access token detected",
+      "suggestion": "Revoke the token, rotate any dependent credentials, and store replacements in environment variables."
+    },
+    {
+      "id": "AWS_ACCESS_KEY",
+      "pattern": "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b",
+      "flags": "g",
+      "severity": "critical",
+      "score": 95,
+      "category": "secrets",
+      "message": "AWS access key ID detected",
+      "suggestion": "Deactivate the key, rotate credentials, and load AWS secrets from a vault or instance role."
+    },
+    {
+      "id": "STRIPE_SECRET_KEY",
+      "pattern": "\\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\\b",
+      "flags": "g",
+      "severity": "critical",
+      "score": 95,
+      "category": "secrets",
+      "message": "Stripe secret API key detected",
+      "suggestion": "Roll the Stripe key and keep secret keys on the server only."
+    },
+    {
+      "id": "SLACK_TOKEN",
+      "pattern": "\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b",
+      "flags": "g",
+      "severity": "high",
+      "score": 80,
+      "category": "secrets",
+      "message": "Slack token detected",
+      "suggestion": "Revoke the Slack token and store a replacement in a secret manager."
+    },
+    {
+      "id": "CONNECTION_STRING_SECRET",
+      "pattern": "\\b(?:postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|redis|amqp):\\/\\/[^:\\/\\s]+:([^@\\/\\s]{3,})@",
+      "flags": "gi",
+      "severity": "high",
+      "score": 80,
+      "category": "secrets",
+      "message": "Database or broker connection string includes a password",
+      "suggestion": "Move connection strings to environment variables and rotate the exposed password.",
+      "validator": "non_placeholder_secret"
+    },
+    {
+      "id": "NEXT_PUBLIC_SECRET",
+      "pattern": "\\bNEXT_PUBLIC_[A-Z0-9_]*(?:SECRET|PRIVATE|SERVICE_ROLE|PASSWORD)[A-Z0-9_]*\\b",
+      "flags": "g",
+      "severity": "high",
+      "score": 80,
+      "category": "secrets",
+      "message": "A secret-like value is exposed through a NEXT_PUBLIC_ environment variable",
+      "suggestion": "Keep secrets in server-only environment variables without a NEXT_PUBLIC_ prefix."
+    },
+    {
+      "id": "NODE_TLS_DISABLED",
+      "pattern": "NODE_TLS_REJECT_UNAUTHORIZED\\s*=\\s*['\"]?0",
+      "flags": "g",
+      "severity": "high",
+      "score": 80,
+      "category": "code",
+      "message": "Node TLS certificate validation is disabled for the process",
+      "suggestion": "Leave NODE_TLS_REJECT_UNAUTHORIZED unset and configure trusted certificates instead.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "OS_COMMAND",
+      "pattern": "\\bos\\.(?:system|popen)\\s*\\(",
+      "flags": "g",
+      "severity": "high",
+      "score": 75,
+      "category": "code",
+      "message": "Python os.system/os.popen executes a shell command",
+      "suggestion": "Use subprocess with an argument array and shell=False.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "SPAWN_SHELL",
+      "pattern": "\\bspawn(?:Sync)?\\s*\\([^\\n]{0,200}shell\\s*:\\s*true",
+      "flags": "g",
+      "severity": "high",
+      "score": 75,
+      "category": "code",
+      "message": "child_process spawn is configured to use a shell",
+      "suggestion": "Keep shell disabled and pass command arguments as an array.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "NEW_FUNCTION",
+      "pattern": "\\bnew\\s+Function\\s*\\(",
+      "flags": "g",
+      "severity": "high",
+      "score": 75,
+      "category": "code",
+      "message": "new Function() compiles strings as code",
+      "suggestion": "Avoid dynamic code generation and parse untrusted input with a safe data format.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "DOCUMENT_WRITE",
+      "pattern": "\\bdocument\\.write(?:ln)?\\s*\\(",
+      "flags": "g",
+      "severity": "medium",
+      "score": 55,
+      "category": "code",
+      "message": "document.write() can introduce DOM XSS",
+      "suggestion": "Update the DOM with textContent or a sanitizing renderer.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "JWT_NONE_ALG",
+      "pattern": "algorithms?\\s*:\\s*\\[?\\s*['\"]none['\"]",
+      "flags": "gi",
+      "severity": "critical",
+      "score": 95,
+      "category": "code",
+      "message": "JWT verification allows the none algorithm",
+      "suggestion": "Reject unsigned tokens and pin verification to a strong algorithm such as RS256 or ES256.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "JWT_DECODE_TRUST",
+      "pattern": "\\b(?:jwt\\.decode|decodeJwt|decode_jwt)\\s*\\(",
+      "flags": "g",
+      "severity": "medium",
+      "score": 60,
+      "category": "code",
+      "message": "JWT payload is decoded without an accompanying verification call on this line",
+      "suggestion": "Verify signatures with the identity provider before trusting any JWT claim, including the subject.",
+      "validator": "jwt_decode_without_verify"
+    },
+    {
+      "id": "SQL_PYTHON_FSTRING",
+      "pattern": "\\b(?:execute|executemany)\\s*\\(\\s*f['\"]",
+      "flags": "g",
+      "severity": "critical",
+      "score": 95,
+      "category": "code",
+      "message": "Python SQL query is built with an f-string",
+      "suggestion": "Use parameterized queries and pass values separately from the SQL text.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "PATH_TRAVERSAL",
+      "pattern": "\\b(?:readFile(?:Sync)?|createReadStream|sendFile)\\s*\\(\\s*(?:req(?:uest)?\\.|params\\.|query\\.|body\\.)",
+      "flags": "g",
+      "severity": "high",
+      "score": 80,
+      "category": "code",
+      "message": "Request-derived path passed to a filesystem read",
+      "suggestion": "Resolve paths against an allowlisted root and reject traversal sequences before reading files.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "PROTOTYPE_POLLUTION",
+      "pattern": "(?:\\[['\"]__proto__['\"]\\]|\\.__proto__)\\s*=",
+      "flags": "g",
+      "severity": "high",
+      "score": 80,
+      "category": "code",
+      "message": "Direct __proto__ assignment can pollute object prototypes",
+      "suggestion": "Use Object.create(null) or Map for dictionaries and reject reserved keys during merges.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "POSTMESSAGE_WILDCARD",
+      "pattern": "\\.postMessage\\s*\\([^\\n]{0,200},\\s*['\"]\\*['\"]",
+      "flags": "g",
+      "severity": "medium",
+      "score": 55,
+      "category": "code",
+      "message": "postMessage uses a wildcard target origin",
+      "suggestion": "Send messages only to an explicit trusted origin and verify event.origin on receipt.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "CREATE_CIPHER",
+      "pattern": "\\b(?:crypto\\.)?createCipher\\s*\\(",
+      "flags": "g",
+      "severity": "high",
+      "score": 75,
+      "category": "code",
+      "message": "Deprecated createCipher() derives keys insecurely and omits an IV",
+      "suggestion": "Use createCipheriv() with a random IV and a modern AEAD cipher such as AES-256-GCM.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "CURL_INSECURE",
+      "pattern": "\\b(?:curl\\b[^\\n]*\\s(?:-k|--insecure)\\b|wget\\b[^\\n]*--no-check-certificate)",
+      "flags": "g",
+      "severity": "medium",
+      "score": 55,
+      "category": "code",
+      "message": "HTTP client disables TLS certificate verification",
+      "suggestion": "Keep certificate checks enabled and install the required CA bundle.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "PULL_REQUEST_TARGET",
+      "pattern": "^\\s*pull_request_target\\s*:",
+      "flags": "gm",
+      "severity": "high",
+      "score": 80,
+      "category": "code",
+      "message": "GitHub Actions workflow uses pull_request_target",
+      "suggestion": "Avoid checking out untrusted pull request code in a privileged workflow, or isolate it from secrets.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "ACTIONS_EVENT_INJECTION",
+      "pattern": "\\$\\{\\{\\s*github\\.event\\.(?:issue|pull_request|comment|review|head_commit)\\.",
+      "flags": "g",
+      "severity": "high",
+      "score": 80,
+      "category": "code",
+      "message": "Untrusted GitHub event data is interpolated into a workflow",
+      "suggestion": "Pass event fields through environment variables and quote them in shell steps.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "DOCKER_CURL_PIPE_SHELL",
+      "pattern": "\\b(?:curl|wget)\\b[^\\n]*\\|\\s*(?:sudo\\s+)?(?:ba)?sh\\b",
+      "flags": "g",
+      "severity": "high",
+      "score": 75,
+      "category": "code",
+      "message": "Remote script is piped directly into a shell",
+      "suggestion": "Download, verify checksums or signatures, then execute pinned installers.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "FLASK_DEBUG",
+      "pattern": "\\.run\\s*\\([^\\n]*debug\\s*=\\s*True",
+      "flags": "g",
+      "severity": "medium",
+      "score": 55,
+      "category": "code",
+      "message": "Flask application starts with debug mode enabled",
+      "suggestion": "Disable debug mode outside local development.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "LOCALSTORAGE_TOKEN",
+      "pattern": "localStorage\\.setItem\\s*\\(\\s*['\"][^'\"]*(?:token|jwt|secret|password|session)",
+      "flags": "gi",
+      "severity": "medium",
+      "score": 55,
+      "category": "code",
+      "message": "Authentication material is stored in localStorage",
+      "suggestion": "Prefer HttpOnly, Secure cookies for session credentials.",
+      "validator": "skip_comment"
+    },
+    {
+      "id": "XXE_ENTITY_LOADER",
+      "pattern": "libxml_disable_entity_loader\\s*\\(\\s*false\\s*\\)",
+      "flags": "g",
+      "severity": "high",
+      "score": 80,
+      "category": "code",
+      "message": "PHP XML entity loading is enabled",
+      "suggestion": "Keep external entity loading disabled and use a hardened XML parser configuration.",
+      "validator": "skip_comment"
     }
   ]
 }

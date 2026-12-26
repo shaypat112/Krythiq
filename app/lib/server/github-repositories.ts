@@ -10,7 +10,7 @@ type GitHubRepository = {
 
 export async function listGitHubRepositories(token: string): Promise<GitHubRepositoryOption[]> {
   const repositories: GitHubRepositoryOption[] = [];
-  for (let page = 1; ; page++) {
+  for (let page = 1; page <= 20; page++) {
     const response = await readGitHubResponse(
       `/user/repos?per_page=100&sort=full_name&affiliation=owner,collaborator,organization_member&page=${page}`,
       token,
@@ -25,4 +25,5 @@ export async function listGitHubRepositories(token: string): Promise<GitHubRepos
     }
     if (!/;\s*rel="next"/.test(response.headers.get("link") ?? "")) return repositories;
   }
+  return repositories;
 }

@@ -143,12 +143,15 @@ function clientAddress(request: NextRequest) {
 function isExpensivePath(pathname: string) {
   return (
     pathname === "/api/scan/github" ||
+    pathname === "/api/scan/file" ||
     pathname === "/api/github/repo-scan" ||
+    pathname === "/api/github/repos" ||
     pathname.startsWith("/api/ai/") ||
     pathname === "/api/ai" ||
     pathname === "/api/chat" ||
     pathname === "/api/analyze" ||
-    pathname === "/api/settings/test-webhook"
+    pathname === "/api/settings/test-webhook" ||
+    pathname === "/api/settings/delete-account"
   );
 }
 

@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     if (!repoUrlForFailure || !accessTokenForFailure) return;
     try {
       await deliverWebhooks(getSupabaseEnv(), accessTokenForFailure, {
-        userId: requireRequestAuth(request).userId,
+        userId: (await requireRequestAuth(request)).userId,
         event: "scan.failed",
         payload: { repo_url: repoUrlForFailure, error: message },
       });
@@ -168,7 +168,7 @@ export async function POST(request: Request) {
       });
     }
     if (error instanceof RequestAuthError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: error.status === 403 ? error.message : "Unauthorized" }, { status: error.status });
     }
     const message = getErrorMessage(error);
     logServerError("scan.request_failed", error);
@@ -191,6 +191,6 @@ export async function POST(request: Request) {
     if (message.includes("Scan failed")) {
       return NextResponse.json({ error: message }, { status: 500 });
     }
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Scan failed." }, { status: 500 });
   }
 }

@@ -15,7 +15,7 @@ function hashToken(token: string) {
 
 export async function GET(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const teamId = new URL(request.url).searchParams.get("teamId");
     if (!teamId) return NextResponse.json({ error: "Missing teamId." }, { status: 400 });
     if (!(await canManageTeam(accessToken, userId, teamId))) {
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const body = await request.json().catch(() => ({}));
     const teamId = typeof body?.teamId === "string" ? body.teamId : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const body = await request.json().catch(() => ({}));
     const invitationId = typeof body?.invitationId === "string" ? body.invitationId : "";
     const lookup = await adminSupabaseFetch(`team_invitations?id=eq.${encodeURIComponent(invitationId)}&select=id,team_id&limit=1`);

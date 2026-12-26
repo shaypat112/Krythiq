@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const { searchParams } = new URL(request.url);
     const teamId = searchParams.get("teamId");
     const query = searchParams.get("q")?.trim().slice(0, 64) ?? "";

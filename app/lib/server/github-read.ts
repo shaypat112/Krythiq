@@ -8,6 +8,9 @@ export class GitHubReadError extends Error {
 }
 
 export async function readGitHubResponse(endpoint: string, token?: string): Promise<Response> {
+  if (!endpoint.startsWith("/") || endpoint.includes("://") || endpoint.includes("..")) {
+    throw new GitHubReadError(400, false);
+  }
   const response = await fetch(`https://api.github.com${endpoint}`, {
     headers: {
       Accept: "application/vnd.github+json",

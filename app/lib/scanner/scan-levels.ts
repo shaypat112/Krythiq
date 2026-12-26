@@ -2,7 +2,7 @@ export type ScanTier = "low" | "mid" | "high";
 
 const lowChecks = [
   "Known package dependency vulnerabilities",
-  "Exposed API keys, passwords, and secrets",
+  "Exposed API keys, passwords, private keys, and cloud tokens",
   "Dangerous environment and credential files",
   "Basic insecure code patterns",
   "Short risk summary",
@@ -26,7 +26,11 @@ export const scanLevelConfig = {
     maxFiles: 100,
     summaryMode: "short",
     checks: lowChecks,
-    ruleIds: ["EVAL", "CMD_INJECTION", "HARDCODED_SECRET", "TRACKED_ENV_FILE"],
+    ruleIds: [
+      "EVAL", "CMD_INJECTION", "HARDCODED_SECRET", "TRACKED_ENV_FILE",
+      "PRIVATE_KEY", "GITHUB_TOKEN_EXPOSED", "AWS_ACCESS_KEY", "STRIPE_SECRET_KEY",
+      "CONNECTION_STRING_SECRET", "NEXT_PUBLIC_SECRET",
+    ],
   },
   mid: {
     label: "Medium Scan",
@@ -40,7 +44,13 @@ export const scanLevelConfig = {
       "INSECURE_RANDOMNESS", "TLS_VALIDATION_DISABLED",
       "TLS_VALIDATION_DISABLED_PYTHON", "UNSAFE_DESERIALIZATION",
       "SHELL_INJECTION", "XSS_RISK", "DOM_XSS_RISK", "SQL_INJECTION",
-      "AUTH_METADATA_TRUST", "PERMISSIVE_CORS",
+      "AUTH_METADATA_TRUST", "PERMISSIVE_CORS", "TRACKED_ENV_FILE",
+      "PRIVATE_KEY", "GITHUB_TOKEN_EXPOSED", "AWS_ACCESS_KEY", "STRIPE_SECRET_KEY",
+      "SLACK_TOKEN", "CONNECTION_STRING_SECRET", "NEXT_PUBLIC_SECRET",
+      "NODE_TLS_DISABLED", "OS_COMMAND", "SPAWN_SHELL", "NEW_FUNCTION",
+      "JWT_NONE_ALG", "JWT_DECODE_TRUST", "SQL_PYTHON_FSTRING",
+      "PATH_TRAVERSAL", "SSRF_RISK", "PULL_REQUEST_TARGET",
+      "ACTIONS_EVENT_INJECTION", "SENSITIVE_DATA_LOG",
     ],
   },
   high: {
