@@ -19,7 +19,7 @@ function formatPlanName(priceId: string | null) {
 
 export async function GET(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const { secretKey } = getStripeConfig();
 
     if (!secretKey) {

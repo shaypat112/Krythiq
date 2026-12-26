@@ -16,3 +16,10 @@ test("CSP does not allow arbitrary WebSocket origins", () => {
   const connectSource = config.match(/connect-src ([^;]+);/)?.[1] ?? "";
   assert.doesNotMatch(connectSource, /(?:^|\s)wss:(?:\s|$)/);
 });
+
+test("security headers include framing, MIME, and cross-origin protections", () => {
+  assert.match(config, /X-Frame-Options/);
+  assert.match(config, /X-Content-Type-Options/);
+  assert.match(config, /Cross-Origin-Resource-Policy/);
+  assert.match(config, /frame-ancestors 'none'/);
+});

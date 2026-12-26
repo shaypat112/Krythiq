@@ -1,6 +1,6 @@
-import ruleData from "./security-rules.json";
-import policyData from "./scanner-policy.json";
-import { ruleValidators, type RuleValidator } from "./validators";
+import ruleData from "./security-rules.json" with { type: "json" };
+import policyData from "./scanner-policy.json" with { type: "json" };
+import { ruleValidators, type RuleValidator } from "./validators.ts";
 
 type SecurityRule = {
   id: string;

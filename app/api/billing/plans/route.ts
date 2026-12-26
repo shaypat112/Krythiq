@@ -9,7 +9,7 @@ type ProductMetadata = { plan_id?: string; features?: string };
 
 export async function GET(request: Request) {
   try {
-    requireRequestAuth(request);
+    await requireRequestAuth(request);
     const {
       secretKey,
       pricePro,

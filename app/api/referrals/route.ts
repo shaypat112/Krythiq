@@ -9,11 +9,12 @@ import {
 } from "@/app/lib/server/referrals";
 import { RequestAuthError } from "@/app/lib/server/supabaseRest";
 import { logServerError } from "@/app/lib/server/logger";
+import { publicAppOrigin } from "@/app/lib/public-origin";
 
 export const runtime = "nodejs";
 
 function siteOrigin(request: Request) {
-  return process.env.NEXT_PUBLIC_SITE_URL?.trim() || new URL(request.url).origin;
+  return publicAppOrigin(request);
 }
 
 export async function GET(request: Request) {

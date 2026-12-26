@@ -13,7 +13,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
 
     const { page, pageSize, offset } = parsePagination(searchParams, { page: 1, pageSize: 10 });
     const env = getSupabaseEnv();
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const { notificationIds, markAll } = await request.json();
 
     const env = getSupabaseEnv();

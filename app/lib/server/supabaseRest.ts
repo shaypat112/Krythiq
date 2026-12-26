@@ -48,29 +48,27 @@ export function extractBearerToken(request: Request): string | null {
   return token.trim() || null;
 }
 
-export function requireRequestAuth(request: Request) {
+export async function requireRequestAuth(request: Request) {
   const accessToken = extractBearerToken(request);
   if (!accessToken) {
     throw new RequestAuthError("Unauthorized");
   }
 
-  const userId = decodeUserId(accessToken);
-  if (!userId) {
-    throw new RequestAuthError("Unauthorized");
-  }
-
-  return { accessToken, userId };
+  const env = getSupabaseEnv();
+  const response = await fetch(`${env.url}/auth/v1/user`, {
+    headers: buildSupabaseHeaders(env.anonKey, accessToken),
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!response.ok) throw new RequestAuthError("Unauthorized");
+  const user = await response.json() as { id?: string; email_confirmed_at?: string | null };
+  if (!user.id) throw new RequestAuthError("Unauthorized");
+  return { accessToken, userId: user.id, emailConfirmedAt: user.email_confirmed_at ?? null };
 }
 
 export async function requireVerifiedRequestAuth(request: Request) {
-  const credentials = requireRequestAuth(request);
-  const env = getSupabaseEnv();
-  const response = await fetch(`${env.url}/auth/v1/user`, {
-    headers: buildSupabaseHeaders(env.anonKey, credentials.accessToken),
-  });
-  if (!response.ok) throw new RequestAuthError("Unauthorized");
-  const user = await response.json() as { id?: string };
-  if (user.id !== credentials.userId) throw new RequestAuthError("Unauthorized");
+  const credentials = await requireRequestAuth(request);
+  if (!credentials.emailConfirmedAt) throw new RequestAuthError("Verified email required", 403);
   return credentials;
 }
 
@@ -106,9 +104,15 @@ export async function supabaseFetch(
     headers as Record<string, string> | undefined,
   );
 
+  if (!path || path.includes("://") || path.includes("..") || path.startsWith("/")) {
+    throw new Error("Invalid database path.");
+  }
+
   return fetch(`${env.url}/rest/v1/${path}`, {
     ...rest,
     headers: mergedHeaders,
+    cache: "no-store",
+    signal: rest.signal ?? AbortSignal.timeout(15_000),
   });
 }
 

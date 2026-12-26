@@ -7,7 +7,7 @@ const allowedStatuses = new Set(["reviewed", "false_positive", "ignored", "open"
 
 export async function GET(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const repository = new URL(request.url).searchParams.get("repository");
     if (!repository) return NextResponse.json({ error: "Missing repository." }, { status: 400 });
     const response = await supabaseFetch(getSupabaseEnv(), `finding_reviews?user_id=eq.${userId}&repository=eq.${encodeURIComponent(repository)}&select=finding_key,status,reason`, { accessToken });
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const body = await request.json();
     const repository = typeof body.repository === "string" ? body.repository : "";
     const findingKey = typeof body.findingKey === "string" ? body.findingKey : "";

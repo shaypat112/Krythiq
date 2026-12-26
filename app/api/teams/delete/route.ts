@@ -16,7 +16,7 @@ type DeletedTeam = {
 
 export async function POST(request: Request) {
   try {
-    const { accessToken } = requireRequestAuth(request);
+    const { accessToken } = await requireRequestAuth(request);
     const body = await request.json().catch(() => ({}));
     const teamId = typeof body?.teamId === "string" ? body.teamId.trim() : "";
 
