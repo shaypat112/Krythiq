@@ -71,6 +71,8 @@ test("high-signal secret and supply-chain rules match realistic leaks", () => {
   assert.equal(matches("STRIPE_SECRET_KEY", "sk_live_51H7exampleSecretKey").length, 1);
   assert.equal(matches("JWT_NONE_ALG", "algorithms: ['none']").length, 1);
   assert.equal(matches("PULL_REQUEST_TARGET", "  pull_request_target:").length, 1);
+  assert.equal(accepts("ACTIONS_EVENT_INJECTION", "          ISSUE_NUMBER: ${{ github.event.issue.number }}").length, 0);
+  assert.equal(accepts("ACTIONS_EVENT_INJECTION", "          run: echo \"${{ github.event.issue.title }}\"").length, 1);
   assert.equal(matches("PATH_TRAVERSAL", "readFile(req.query.path)").length, 1);
   assert.equal(accepts("INSECURE_RANDOMNESS", "const color = Math.random();").length, 0);
   assert.equal(accepts("INSECURE_RANDOMNESS", "const sessionToken = Math.random();").length, 1);

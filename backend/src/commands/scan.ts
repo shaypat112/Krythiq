@@ -229,7 +229,10 @@ async function scanFiles(
         const line = content.slice(0, match.index ?? 0).split("\n").length;
         const sourceLine = lines[line - 1]?.trim() ?? "";
         if (rule.validator && !rule.validator(match, sourceLine)) continue;
-        if (rule.category === "secrets") secretLines.add(line);
+        if (rule.category === "secrets") {
+          const spanned = Math.max(1, match[0].split("\n").length);
+          for (let offset = 0; offset < spanned; offset++) secretLines.add(line + offset);
+        }
 
         findings.push({
           file: relativeFile,

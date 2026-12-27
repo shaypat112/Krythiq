@@ -358,6 +358,30 @@ test("secret matches redact every snippet on the same line", async () => {
   }
 });
 
+test("multiline secret matches redact findings on every spanned line", async () => {
+  const root = await builtinFixture("password:\n  'real-secret-value'; localStorage.setItem(\"session\", user);\n");
+  const result = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  const findings = JSON.parse(result.stdout).findings;
+  assert.ok(findings.some((finding) => finding.type === "HARDCODED_SECRET"));
+  assert.ok(findings.some((finding) => finding.type === "LOCALSTORAGE_TOKEN"));
+  for (const finding of findings) assert.equal(finding.snippet, "[redacted]");
+});
+
+test("workflow env bindings of GitHub event data are not treated as injection", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "krythiq-workflow-env-"));
+  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+  await writeFile(path.join(root, ".github", "workflows", "summary.yml"), "jobs:\n  summary:\n    steps:\n      - env:\n          ISSUE_NUMBER: ${{ github.event.issue.number }}\n        run: echo \"$ISSUE_NUMBER\"\n");
+  const safe = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(safe.status, 0, safe.stderr);
+  assert.equal(JSON.parse(safe.stdout).findings.some((finding) => finding.type === "ACTIONS_EVENT_INJECTION"), false);
+
+  await writeFile(path.join(root, ".github", "workflows", "unsafe.yml"), "jobs:\n  unsafe:\n    steps:\n      - run: echo \"${{ github.event.issue.title }}\"\n");
+  const unsafe = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(unsafe.status, 0, unsafe.stderr);
+  assert.ok(JSON.parse(unsafe.stdout).findings.some((finding) => finding.type === "ACTIONS_EVENT_INJECTION" && finding.source === "builtin-rules"));
+});
+
 test("CLI bundled rules stay in sync with the web scanner ruleset", async () => {
   const webRules = JSON.parse(await readFile(new URL("../../app/lib/scanner/rules/security-rules.json", import.meta.url), "utf8"));
   const cliRules = JSON.parse(await readFile(new URL("../src/rules/security-rules.json", import.meta.url), "utf8"));

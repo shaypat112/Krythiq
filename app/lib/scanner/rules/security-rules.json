@@ -423,7 +423,7 @@
       "category": "code",
       "message": "Untrusted GitHub event data is interpolated into a workflow",
       "suggestion": "Pass event fields through environment variables and quote them in shell steps.",
-      "validator": "skip_comment"
+      "validator": "skip_github_event_env_binding"
     },
     {
       "id": "DOCKER_CURL_PIPE_SHELL",
