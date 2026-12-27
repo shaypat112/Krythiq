@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BookOpen, FileSearch, Settings2, Bell, ChevronDown, Coins, CreditCard, Github, UserRound } from "lucide-react";
+import { BookOpen, FileSearch, Settings2, Bell, ChevronDown, Coins, UserRound } from "lucide-react";
 import { formatTokens } from "@/app/lib/tokens";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DesktopRequired } from "./mobile/DesktopRequired";
@@ -85,7 +85,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
   const [tokenBalance, setTokenBalance] = useState<number | null>(null);
-  const [githubReady, setGithubReady] = useState(false);
 
   const supabase = useMemo(() => createClient(), []);
 
@@ -93,17 +92,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     let mounted = true;
 
     const init = async () => {
-      const [{ data }, { data: sessionData }] = await Promise.all([
-        supabase.auth.getUser(),
-        supabase.auth.getSession(),
-      ]);
+      const { data } = await supabase.auth.getUser();
       if (mounted) {
         setUser(data.user ?? null);
-        const session = sessionData.session;
-        const hasGitHubIdentity =
-          session?.user.app_metadata?.provider === "github" ||
-          session?.user.identities?.some((identity) => identity.provider === "github") === true;
-        setGithubReady(Boolean(hasGitHubIdentity && session?.provider_token));
         setLoading(false);
       }
     };
@@ -113,10 +104,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         setUser(session?.user ?? null);
-        const hasGitHubIdentity =
-          session?.user.app_metadata?.provider === "github" ||
-          session?.user.identities?.some((identity) => identity.provider === "github") === true;
-        setGithubReady(Boolean(hasGitHubIdentity && session?.provider_token));
         setLoading(false);
       },
     );
@@ -475,21 +462,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link href="/settings?section=integrations" className="flex items-center gap-2">
-                        <Github className="h-4 w-4" />
-                        <span>{githubReady ? "GitHub ready" : "GitHub offline"}</span>
-                        <span aria-hidden="true" className={`ml-auto h-2 w-2 rounded-full ${githubReady ? "bg-emerald-500" : "bg-red-500"}`} />
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/billing" className="flex items-center gap-2">
-                        <CreditCard className="h-4 w-4" />
-                        Billing
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={signOut}>
+                    <DropdownMenuItem
+                      onClick={signOut}
+                      className="text-red-500 hover:bg-red-500/10 hover:text-red-400 focus:bg-red-500/10 focus:text-red-400"
+                    >
                       Sign out
                     </DropdownMenuItem>
                   </DropdownMenuContent>

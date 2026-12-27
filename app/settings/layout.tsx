@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { SettingsProvider, useSettings } from "./profile/context";
+import { glassCardClass, glassControlClass } from "../lib/glass-surface";
 
 const NAV_SECTIONS = [
   { id: "account", label: "Account", icon: User },
@@ -37,9 +38,13 @@ export type SectionId = (typeof NAV_SECTIONS)[number]["id"];
 function Sidebar({ active }: { active: SectionId }) {
   const { save, saving } = useSettings();
   const sections = NAV_SECTIONS;
+  const glass = active === "billing";
 
   return (
-    <aside className="section-sidebar clear-navigation sticky top-24 hidden w-56 shrink-0 flex-col sm:flex">
+    <aside className={cn(
+      "section-sidebar clear-navigation sticky top-24 hidden w-56 shrink-0 flex-col sm:flex",
+      glass && glassCardClass,
+    )}>
       <div className="px-3 pb-4"><p className="text-sm font-semibold">Settings</p><p className="mt-1 text-xs text-muted-foreground">Your account and workspace</p></div>
       <nav aria-label="Settings sections" className="flex-1 overflow-y-auto py-1">
         {sections.map(({ id, label, icon: Icon }) => (
@@ -50,7 +55,9 @@ function Sidebar({ active }: { active: SectionId }) {
             className={cn(
               "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all",
               active === id
-                ? "bg-accent text-accent-foreground"
+                ? glass
+                  ? cn(glassControlClass, "text-accent-foreground")
+                  : "bg-accent text-accent-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
@@ -98,9 +105,13 @@ function Sidebar({ active }: { active: SectionId }) {
 function MobileSettingsNav({ active }: { active: SectionId }) {
   const { save, saving } = useSettings();
   const sections = NAV_SECTIONS;
+  const glass = active === "billing";
 
   return (
-    <div className="clear-navigation rounded-xl border border-border p-3 sm:hidden">
+    <div className={cn(
+      "clear-navigation p-3 sm:hidden",
+      glass ? glassCardClass : "rounded-xl border border-border",
+    )}>
       <nav className="flex gap-2 overflow-x-auto pb-2" aria-label="Settings sections">
         {sections.map(({ id, label, icon: Icon }) => (
           <Link
@@ -110,8 +121,12 @@ function MobileSettingsNav({ active }: { active: SectionId }) {
             className={cn(
               "inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm",
               active === id
-                ? "border-foreground/20 bg-foreground text-background"
-                : "border-border bg-card text-muted-foreground",
+                ? glass
+                  ? cn(glassControlClass, "text-foreground")
+                  : "border-foreground/20 bg-foreground text-background"
+                : glass
+                  ? "border-white/[0.08] bg-transparent text-muted-foreground"
+                  : "border-border bg-card text-muted-foreground",
             )}
           >
             <Icon className="h-4 w-4" />
@@ -150,7 +165,10 @@ function SettingsInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className="settings-surfaces flex min-h-[calc(100svh-9rem)] min-w-0 items-start gap-4 bg-transparent text-foreground sm:gap-8"
+      className={cn(
+        "settings-surfaces flex min-h-[calc(100svh-9rem)] min-w-0 items-start gap-4 bg-transparent text-foreground sm:gap-8",
+        active === "billing" && "settings-glass",
+      )}
     >
       <Sidebar active={active} />
       <div className="min-w-0 flex-1">

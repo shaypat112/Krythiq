@@ -440,6 +440,47 @@ html[data-ambient-disabled] .ambient-background { display: none; }
     color: var(--sidebar-accent-foreground);
     font-weight: 500;
 }
+
+/* Settings > Billing: one frosted-glass surface for the sidebar and cards. */
+.settings-glass {
+    --card: rgba(15, 17, 23, 0.55);
+    --popover: rgba(15, 17, 23, 0.72);
+    --muted: rgba(255, 255, 255, 0.06);
+    --accent: rgba(255, 255, 255, 0.06);
+    --secondary: rgba(255, 255, 255, 0.06);
+    --sidebar: rgba(15, 17, 23, 0.55);
+    --sidebar-accent: rgba(255, 255, 255, 0.06);
+    --sidebar-border: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.08);
+}
+
+.settings-glass .clear-navigation,
+.settings-glass .section-sidebar,
+.settings-glass .glass-card,
+.settings-glass [data-slot="card"] {
+    background: rgba(15, 17, 23, 0.55);
+    background-color: rgba(15, 17, 23, 0.55);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    box-shadow: none;
+}
+
+.settings-glass [data-slot="table-container"] {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.settings-glass .section-sidebar nav a[aria-current="page"] {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--sidebar-accent-foreground);
+}
 @media (prefers-reduced-transparency: reduce) {
     :root, .dark { --card: #0a0a0a; --sidebar: #080808; --popover: #141414; }
 
