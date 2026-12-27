@@ -9,7 +9,11 @@ import { validatePublicHttpsUrl } from "@/app/lib/server/outboundRequests";
 import { apiPlanCatalog, normalizeApiLimits, planFromPriceId } from "@/app/lib/api-rate-limits";
 import { normalizeAiSettings } from "@/app/lib/ai-settings";
 import { normalizeDisplayName, normalizeHttpsAvatarUrl, normalizeUsername } from "@/app/lib/public-origin";
-import { saveUserSettingsPreservingCloudSecrets, stripCloudSecretsFromSettings } from "@/app/lib/server/cloudTerminalStore";
+import {
+  preserveCloudSecretsFromCurrent,
+  stripCloudSecretsFromSettings,
+  withUserSettingsLock,
+} from "@/app/lib/server/cloudTerminalStore";
 
 export const runtime = "nodejs";
 
@@ -136,8 +140,75 @@ export async function POST(request: Request) {
 
     let savedData: SettingsRow | Record<string, unknown> | null = null;
     try {
-      const savedSettings = await saveUserSettingsPreservingCloudSecrets(userId, normalized);
-      savedData = { data: savedSettings };
+      savedData = await withUserSettingsLock(userId, async () => {
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          const loadRes = await supabaseFetch(
+            env,
+            `user_settings?user_id=eq.${userId}&select=data,updated_at&limit=1`,
+            { accessToken },
+          );
+          const loadBody = await loadRes.text();
+          if (!loadRes.ok) {
+            if (/could not find the 'data' column|column .*data/i.test(loadBody)) {
+              const legacyRes = await supabaseFetch(env, "user_settings", {
+                method: "POST",
+                accessToken,
+                headers: {
+                  Prefer: "resolution=merge-duplicates,return=representation",
+                },
+                body: JSON.stringify({
+                  user_id: userId,
+                  email_alerts: settings.emailNotifications ?? true,
+                  scan_depth: settings.scanDepth ?? 3,
+                  ignored_paths: settings.ignoredPaths ?? "",
+                  updated_at: new Date().toISOString(),
+                }),
+              });
+              if (!legacyRes.ok) throw new Error("Unable to save settings.");
+              const legacyRows = await legacyRes.json();
+              return legacyRows?.[0] ?? null;
+            }
+            throw new Error("Unable to load settings.");
+          }
+
+          const rows = loadBody ? JSON.parse(loadBody) as Array<{ data?: Record<string, unknown>; updated_at?: string | null }> : [];
+          const current = rows[0];
+          const currentData = current?.data && typeof current.data === "object" ? current.data : {};
+          const data = preserveCloudSecretsFromCurrent(normalized, currentData);
+          const updatedAt = new Date().toISOString();
+
+          if (!current) {
+            const insertRes = await supabaseFetch(env, "user_settings", {
+              method: "POST",
+              accessToken,
+              headers: { Prefer: "return=representation" },
+              body: JSON.stringify({ user_id: userId, data, updated_at: updatedAt }),
+            });
+            if (insertRes.status === 409) continue;
+            if (!insertRes.ok) throw new Error("Unable to save settings.");
+            const inserted = await insertRes.json();
+            return inserted?.[0] ?? { data };
+          }
+
+          const updatedFilter = typeof current.updated_at === "string"
+            ? `updated_at=eq.${encodeURIComponent(current.updated_at)}`
+            : "updated_at=is.null";
+          const patchRes = await supabaseFetch(
+            env,
+            `user_settings?user_id=eq.${userId}&${updatedFilter}`,
+            {
+              method: "PATCH",
+              accessToken,
+              headers: { Prefer: "return=representation" },
+              body: JSON.stringify({ data, updated_at: updatedAt }),
+            },
+          );
+          if (!patchRes.ok) throw new Error("Unable to save settings.");
+          const patched = await patchRes.json();
+          if (Array.isArray(patched) && patched[0]) return patched[0];
+        }
+        throw new Error("Unable to save settings.");
+      });
     } catch {
       return NextResponse.json({ error: "Unable to save settings." }, { status: 503 });
     }
