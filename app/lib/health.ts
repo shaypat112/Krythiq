@@ -32,6 +32,27 @@ function present(env: NodeJS.ProcessEnv, name: string) {
   return Boolean(readEnv(env, name));
 }
 
+function browserSupabaseKey(env: NodeJS.ProcessEnv) {
+  return (
+    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    ""
+  );
+}
+
+function publicOriginState(env: NodeJS.ProcessEnv): HealthCheckState {
+  const configured = readEnv(env, "NEXT_PUBLIC_SITE_URL");
+  if (!configured) return env.NODE_ENV === "production" ? "missing" : "ok";
+  try {
+    const url = new URL(configured);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? "ok"
+      : "mismatch";
+  } catch {
+    return "mismatch";
+  }
+}
+
 function stripeMode(secretKey: string, publishableKey: string) {
   const secretMode: "test" | "live" | null =
     secretKey.startsWith("sk_test_") || secretKey.startsWith("rk_test_")
@@ -63,10 +84,8 @@ export function buildHealthReport(
   env: NodeJS.ProcessEnv = process.env,
 ): HealthReport {
   const supabaseReady =
-    (present(env, "SUPABASE_INTERNAL_URL") ||
-      present(env, "NEXT_PUBLIC_SUPABASE_URL")) &&
-    (present(env, "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") ||
-      present(env, "NEXT_PUBLIC_SUPABASE_ANON_KEY"));
+    present(env, "NEXT_PUBLIC_SUPABASE_URL") &&
+    Boolean(browserSupabaseKey(env).trim());
   const stripe = stripeMode(
     readEnv(env, "STRIPE_SECRET_KEY"),
     readEnv(env, "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY"),
@@ -83,8 +102,7 @@ export function buildHealthReport(
       present(env, "STRIPE_PRICE_TEAM_YEARLY") &&
       present(env, "STRIPE_PRICE_MAX_YEARLY"),
   };
-  const production = env.NODE_ENV === "production";
-  const publicOriginConfigured = present(env, "NEXT_PUBLIC_SITE_URL");
+  const publicOrigin = publicOriginState(env);
 
   const checks: HealthReport["checks"] = {
     supabase: {
@@ -97,7 +115,7 @@ export function buildHealthReport(
       mode: stripe.mode,
       prices,
     },
-    publicOrigin: publicOriginConfigured || !production ? "ok" : "missing",
+    publicOrigin,
   };
 
   const ready = checks.supabase.publicConfig === "ok";

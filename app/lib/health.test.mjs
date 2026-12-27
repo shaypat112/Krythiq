@@ -58,6 +58,35 @@ test("health report is ok when required production config is present and never e
   );
 });
 
+test("health readiness matches the browser Supabase client contract", () => {
+  const internalOnly = buildHealthReport({
+    SUPABASE_INTERNAL_URL: "https://internal.supabase.co",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon",
+  });
+  assert.equal(internalOnly.ready, false);
+  assert.equal(internalOnly.checks.supabase.publicConfig, "missing");
+
+  const emptyPublishable = buildHealthReport({
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon",
+  });
+  assert.equal(emptyPublishable.ready, false);
+  assert.equal(emptyPublishable.checks.supabase.publicConfig, "missing");
+});
+
+test("invalid public origins are reported instead of treated as configured", () => {
+  const report = buildHealthReport({
+    NODE_ENV: "production",
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "publishable",
+    NEXT_PUBLIC_SITE_URL: "www.krythiq.dev",
+  });
+  assert.equal(report.ready, true);
+  assert.equal(report.checks.publicOrigin, "mismatch");
+  assert.equal(report.status, "degraded");
+});
+
 test("mismatched Stripe keys are reported without treating the app as down", () => {
   const report = buildHealthReport({
     NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
