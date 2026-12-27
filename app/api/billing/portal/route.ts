@@ -1,53 +1,45 @@
 import { NextResponse } from "next/server";
-import { stripe, getStripeConfig } from "@/app/lib/stripe";
-import {
-  RequestAuthError,
-  getSupabaseEnv,
-  requireRequestAuth,
-  supabaseFetch,
-} from "@/app/lib/server/supabaseRest";
+import { getStripeClient, getStripeConfig, stripeConfigurationError } from "@/app/lib/stripe";
+import { billingPortalReturnPath } from "@/app/lib/billing-plans";
+import { publicAppOrigin } from "@/app/lib/public-origin";
+import { RequestAuthError } from "@/app/lib/server/supabaseRest";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
+import { requireOwnedStripeCustomer } from "@/app/lib/server/stripe-customer";
+import { logServerError } from "@/app/lib/server/logger";
 
 export const runtime = "nodejs";
 
-function getErrorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback;
-}
-
 export async function POST(request: Request) {
   try {
-    const { accessToken, userId } = await requireRequestAuth(request);
-
-    const { secretKey } = getStripeConfig();
-    if (!secretKey) {
-      return NextResponse.json({ error: "Stripe test mode is not configured." }, { status: 503 });
+    const { accessToken, userId } = await requireVerifiedRequestAuth(request);
+    const config = getStripeConfig();
+    if (!config.configured) {
+      return NextResponse.json({ error: stripeConfigurationError() }, { status: 503 });
     }
 
-    const env = getSupabaseEnv();
-    const customerRes = await supabaseFetch(
-      env,
-      `billing_customers?user_id=eq.${userId}&select=stripe_customer_id`,
-      { accessToken },
-    );
-    const customerRows = customerRes.ok ? await customerRes.json() : [];
-    const customerId = customerRows?.[0]?.stripe_customer_id as string | undefined;
-
-    if (!customerId) {
-      return NextResponse.json({ error: "No Stripe customer found." }, { status: 404 });
+    const customer = await requireOwnedStripeCustomer(userId, accessToken);
+    if (!customer?.stripe_customer_id) {
+      return NextResponse.json(
+        { error: "No billing account is on file yet. Choose a plan to get started." },
+        { status: 404 },
+      );
     }
 
+    const stripe = getStripeClient();
     const session = await stripe.billingPortal.sessions.create({
-      customer: customerId,
-      return_url: new URL("/billing", request.url).toString(),
+      customer: customer.stripe_customer_id,
+      return_url: `${publicAppOrigin(request)}${billingPortalReturnPath()}`,
     });
 
     return NextResponse.json({ url: session.url });
   } catch (error) {
     if (error instanceof RequestAuthError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: error.status === 403 ? "Verify your email before managing billing." : "Unauthorized" },
+        { status: error.status },
+      );
     }
-    return NextResponse.json(
-      { error: getErrorMessage(error, "Portal failed.") },
-      { status: 500 },
-    );
+    logServerError("billing.portal.failed", error);
+    return NextResponse.json({ error: "Unable to open the billing portal." }, { status: 500 });
   }
 }
