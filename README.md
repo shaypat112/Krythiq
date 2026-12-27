@@ -195,8 +195,10 @@ STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 STRIPE_PRICE_PRO=
 STRIPE_PRICE_TEAM=
+STRIPE_PRICE_MAX=
 STRIPE_PRICE_PRO_YEARLY=
 STRIPE_PRICE_TEAM_YEARLY=
+STRIPE_PRICE_MAX_YEARLY=
 STRIPE_PRICE_TOKENS_250=
 STRIPE_PRICE_TOKENS_750=
 STRIPE_PRICE_TOKENS_2000=
@@ -294,15 +296,17 @@ Create these Stripe objects in the same mode as the API keys:
 
 | Env var | Stripe object | Type |
 | --- | --- | --- |
-| `STRIPE_PRICE_PRO` | Pro plan | Recurring monthly price |
-| `STRIPE_PRICE_PRO_YEARLY` | Pro plan | Recurring yearly price |
-| `STRIPE_PRICE_TEAM` | Plus plan | Recurring monthly price |
-| `STRIPE_PRICE_TEAM_YEARLY` | Plus plan | Recurring yearly price |
+| `STRIPE_PRICE_PRO` | Pro plan, $20/month | Recurring monthly price |
+| `STRIPE_PRICE_PRO_YEARLY` | Pro plan, $192/year | Recurring yearly price |
+| `STRIPE_PRICE_TEAM` | Plus plan, $100/month | Recurring monthly price |
+| `STRIPE_PRICE_TEAM_YEARLY` | Plus plan, $960/year | Recurring yearly price |
+| `STRIPE_PRICE_MAX` | Max plan, $250/month | Recurring monthly price |
+| `STRIPE_PRICE_MAX_YEARLY` | Max plan, $2,400/year | Recurring yearly price |
 | `STRIPE_PRICE_TOKENS_250` | 250 Token pack | One-time price |
 | `STRIPE_PRICE_TOKENS_750` | 750 Token pack | One-time price |
 | `STRIPE_PRICE_TOKENS_2000` | 2,000 Token pack | One-time price |
 
-Optional product metadata: `plan_id` of `pro` or `team`, and `features` as a JSON string array.
+Optional product metadata: `plan_id` of `pro`, `team`, or `max`, and `features` as a JSON string array. Plus keeps the internal `team` key so existing subscriptions stay compatible. Yearly prices are 20% below twelve monthly payments.
 
 Point a Stripe webhook endpoint at `https://<your-domain>/api/stripe/webhook` and subscribe to:
 

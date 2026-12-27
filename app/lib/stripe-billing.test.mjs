@@ -5,11 +5,13 @@ import ts from "typescript";
 import Stripe from "stripe";
 import {
   checkoutReturnPath,
+  fallbackPlans,
   formatPlanName,
   isActiveSubscriptionStatus,
   parseCheckoutSelection,
   planPriceId,
   readCheckoutReturn,
+  yearlyDiscountPercent,
 } from "./billing-plans.ts";
 import { checkoutSyncMessage, isCheckoutSessionId } from "./billing-sync.ts";
 import { getStripeConfig, isAllowedPublishableKey, stripeConfigurationError } from "./stripe.ts";
@@ -29,8 +31,10 @@ const appShell = await readFile(new URL("../components/AppShell.tsx", import.met
 const priceConfig = {
   pricePro: "price_pro_month",
   priceTeam: "price_team_month",
+  priceMax: "price_max_month",
   priceProYearly: "price_pro_year",
   priceTeamYearly: "price_team_year",
+  priceMaxYearly: "price_max_year",
 };
 
 function withEnv(overrides, run) {
@@ -56,6 +60,16 @@ test("checkout selection accepts only server-known plans and cycles", () => {
     planId: "team",
     billingCycle: "yearly",
   });
+  assert.deepEqual(parseCheckoutSelection({ planId: "plus", billingCycle: "monthly" }), {
+    ok: true,
+    planId: "team",
+    billingCycle: "monthly",
+  });
+  assert.deepEqual(parseCheckoutSelection({ planId: "max", billingCycle: "yearly" }), {
+    ok: true,
+    planId: "max",
+    billingCycle: "yearly",
+  });
   assert.equal(parseCheckoutSelection({ planId: "enterprise", billingCycle: "monthly" }).ok, false);
   assert.equal(parseCheckoutSelection({ planId: "pro", billingCycle: "weekly" }).ok, false);
   const ignoredClientPrice = parseCheckoutSelection({ amount: 1, priceId: "price_attacker" });
@@ -63,8 +77,23 @@ test("checkout selection accepts only server-known plans and cycles", () => {
   if (ignoredClientPrice.ok) assert.equal(ignoredClientPrice.planId, "pro");
   assert.equal(planPriceId("pro", "monthly", priceConfig), "price_pro_month");
   assert.equal(planPriceId("team", "yearly", priceConfig), "price_team_year");
+  assert.equal(planPriceId("max", "monthly", priceConfig), "price_max_month");
+  assert.equal(planPriceId("max", "yearly", priceConfig), "price_max_year");
   assert.equal(formatPlanName("price_team_year", priceConfig), "Plus");
   assert.equal(formatPlanName("price_pro_month", priceConfig), "Pro");
+  assert.equal(formatPlanName("price_max_year", priceConfig), "Max");
+});
+
+test("catalog fallbacks keep the 20 percent yearly discount", () => {
+  const plans = fallbackPlans();
+  assert.deepEqual(plans.map((plan) => [plan.id, plan.amount, plan.yearlyAmount]), [
+    ["pro", 2000, 19200],
+    ["team", 10000, 96000],
+    ["max", 25000, 240000],
+  ]);
+  assert.equal(yearlyDiscountPercent(2000, 19200), 20);
+  assert.equal(yearlyDiscountPercent(10000, 96000), 20);
+  assert.equal(yearlyDiscountPercent(25000, 240000), 20);
 });
 
 test("Stripe config requires matching test or live keys", () => {
@@ -72,8 +101,12 @@ test("Stripe config requires matching test or live keys", () => {
     STRIPE_SECRET_KEY: "sk_test_123",
     NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_test_123",
     STRIPE_WEBHOOK_SECRET: "whsec_123",
+    STRIPE_PRICE_MAX: "price_max_month",
+    STRIPE_PRICE_MAX_YEARLY: "price_max_year",
   }, () => {
     const config = getStripeConfig();
+    assert.equal(config.priceMax, "price_max_month");
+    assert.equal(config.priceMaxYearly, "price_max_year");
     assert.equal(config.configured, true);
     assert.equal(config.testMode, true);
     assert.equal(config.mode, "test");
@@ -174,6 +207,16 @@ test("token fulfillment checks pack price, amount, and currency before crediting
   assert.match(billingServer, /session.currency !== price.currency/);
   assert.match(billingServer, /credit_token_purchase/);
   assert.match(billingServer, /syncSubscriptionById/);
+});
+
+test("webhook and checkout resolve Max through the shared price map", async () => {
+  const billingServer = await readFile(new URL("./server/stripe-billing.ts", import.meta.url), "utf8");
+  const plansRoute = await readFile(new URL("../api/billing/plans/route.ts", import.meta.url), "utf8");
+  assert.match(checkoutRoute, /planPriceId/);
+  assert.match(billingSyncRoute, /syncOwnedCheckoutSession/);
+  assert.match(billingServer, /priceMax/);
+  assert.match(plansRoute, /BILLING_PLAN_IDS/);
+  assert.match(plansRoute, /fallbackPlans/);
 });
 
 const moduleUrl = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
@@ -296,6 +339,9 @@ test("billing UI covers return states, unconfigured env, and mobile checkout", (
   assert.match(billingClient, /checkout=complete|checkoutReturn/);
   assert.match(billingClient, /\/api\/billing\/sync/);
   assert.match(billingClient, /Billing is not configured/);
+  assert.match(billingClient, /Max \$200\/mo/);
+  assert.match(billingClient, /YEARLY_DISCOUNT_PERCENT/);
+  assert.match(settingsBilling, /Pro, Plus, and Max/);
   assert.match(buyTokensClient, /\/api\/tokens\/sync/);
   assert.match(settingsBilling, /Payment method needs attention/);
   assert.doesNotMatch(settingsBilling, /Stripe test payment/);

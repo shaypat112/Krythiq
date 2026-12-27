@@ -169,7 +169,7 @@ export function BillingSection() {
 
             <div className={cn(glassCardClass, "p-5 sm:col-span-2 lg:col-span-2")}>
               <p className="text-sm font-semibold text-foreground">Purchase a plan</p>
-              <p className="mt-1 text-sm text-muted-foreground">Open the secure in-app checkout to compare current Stripe prices and subscribe.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Compare Pro, Plus, and Max. Yearly billing is 20% off.</p>
               <Link href="/billing" className={cn("mt-4 inline-flex", glassControlClass, "rounded-lg border border-border px-4 py-2 text-sm font-medium")}>View plans</Link>
             </div>
           </BentoGrid>
