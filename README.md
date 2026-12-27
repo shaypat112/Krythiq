@@ -308,11 +308,11 @@ Create these Stripe objects in the same mode as the API keys:
 | `STRIPE_PRICE_TEAM_YEARLY` | Plus plan, $960/year | Recurring yearly price |
 | `STRIPE_PRICE_MAX` | Max plan, $250/month | Recurring monthly price |
 | `STRIPE_PRICE_MAX_YEARLY` | Max plan, $2,400/year | Recurring yearly price |
-| `STRIPE_PRICE_TOKENS_250` | 250 Token pack | One-time price |
-| `STRIPE_PRICE_TOKENS_750` | 750 Token pack | One-time price |
-| `STRIPE_PRICE_TOKENS_2000` | 2,000 Token pack | One-time price |
+| `STRIPE_PRICE_TOKENS_250` | Starter pack, 250 Tokens, $10 USD | One-time price |
+| `STRIPE_PRICE_TOKENS_750` | Builder pack, 750 Tokens, $25 USD | One-time price |
+| `STRIPE_PRICE_TOKENS_2000` | Scale pack, 2,000 Tokens, $60 USD | One-time price |
 
-Optional product metadata: `plan_id` of `pro`, `team`, or `max`, and `features` as a JSON string array. Plus keeps the internal `team` key so existing subscriptions stay compatible. Yearly prices are 20% below twelve monthly payments.
+Optional product metadata: `plan_id` of `pro`, `team`, or `max`, and `features` as a JSON string array. Plus keeps the internal `team` key so existing subscriptions stay compatible. Yearly prices are 20% below twelve monthly payments. Token packs are one-time USD purchases: Starter is $10 USD for 250 Tokens ($0.040 per Token), Builder is $25 USD for 750 Tokens (about $0.033 per Token, roughly a 17% volume discount versus Starter), and Scale is $60 USD for 2,000 Tokens ($0.030 per Token, a 25% volume discount versus Starter). Repository scans spend 30 Tokens for Low, 50 Tokens for Mid, and 70 Tokens for High coverage. Store only the Stripe Price IDs in the environment variables above; checkout reads the live amount from Stripe at runtime.
 
 Point a Stripe webhook endpoint at `https://<your-domain>/api/stripe/webhook` and subscribe to:
 
