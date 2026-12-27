@@ -20,9 +20,8 @@ test("profile dropdown keeps account settings and sign out, without GitHub or Bi
   assert.match(appShell, /href="\/settings\?section=account"/);
 });
 
-test("billing settings reuse one glass surface for the cards", () => {
-  assert.match(glass, /bg-\[#0f1117\]\/55/);
-  assert.match(glass, /backdrop-blur-md/);
+test("billing settings keep clear card surfaces and translucent controls", () => {
+  assert.match(glass, /bg-transparent/);
   assert.match(glass, /border-white\/\[0\.08\]/);
   assert.match(glass, /bg-white\/\[0\.06\]/);
   assert.match(layout, /settings-glass/);
@@ -30,8 +29,15 @@ test("billing settings reuse one glass surface for the cards", () => {
   assert.match(billing, /glassControlClass/);
   assert.match(usageTable, /glassControlClass/);
   assert.match(usageTable, /bg-transparent/);
-  assert.match(css, /rgba\(15, 17, 23, 0\.55\)/);
-  assert.match(css, /backdrop-filter: blur\(12px\)/);
+  assert.match(css, /\.settings-glass \.glass-card,[\s\S]*?background-color: transparent;/);
+  assert.doesNotMatch(css, /rgba\(15, 17, 23, 0\.55\)/);
+});
+
+test("settings cards stay fully transparent", async () => {
+  const primitives = await readFile(new URL("../settings/profile/primitives.tsx", import.meta.url), "utf8");
+  assert.match(css, /\.settings-surfaces \{[\s\S]*?--card: transparent;/);
+  assert.match(css, /\.settings-surfaces :is\(\.bg-card, \[data-slot="card"\], \.glass-card\)/);
+  assert.match(primitives, /rounded-2xl border border-border bg-transparent/);
 });
 
 test("settings, docs, and workspace sidebars stay fully transparent", async () => {

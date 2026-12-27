@@ -414,13 +414,22 @@ html[data-ambient-disabled] .ambient-background { display: none; }
 }
 
 .settings-surfaces {
-    --card: #11131a;
+    --card: transparent;
     --popover: #161922;
     --muted: #1b1f2b;
     --muted-foreground: #b4b9c6;
     --accent: #232735;
     --secondary: #232735;
     --settings-field: #0d0f16;
+}
+
+.settings-surfaces :is(.bg-card, [data-slot="card"], .glass-card):not(:is(input, select, textarea, button, a)) {
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
 }
 
 .settings-surfaces :is([data-slot="input"], [data-slot="textarea"], select) {
@@ -446,14 +455,14 @@ html[data-ambient-disabled] .ambient-background { display: none; }
     font-weight: 500;
 }
 
-/* Settings > Billing: one frosted-glass surface for the cards. */
+/* Settings > Billing: keep card outlines, but leave the card fill fully clear. */
 .settings-glass {
-    --card: rgba(15, 17, 23, 0.55);
+    --card: transparent;
     --popover: rgba(15, 17, 23, 0.72);
     --muted: rgba(255, 255, 255, 0.06);
     --accent: rgba(255, 255, 255, 0.06);
     --secondary: rgba(255, 255, 255, 0.06);
-    --sidebar: rgba(15, 17, 23, 0.55);
+    --sidebar: transparent;
     --sidebar-accent: rgba(255, 255, 255, 0.06);
     --sidebar-border: rgba(255, 255, 255, 0.08);
     --border: rgba(255, 255, 255, 0.08);
@@ -461,10 +470,11 @@ html[data-ambient-disabled] .ambient-background { display: none; }
 
 .settings-glass .glass-card,
 .settings-glass [data-slot="card"] {
-    background: rgba(15, 17, 23, 0.55);
-    background-color: rgba(15, 17, 23, 0.55);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 16px;
     box-shadow: none;
