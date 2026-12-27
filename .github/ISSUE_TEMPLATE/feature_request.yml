@@ -1,0 +1,50 @@
+name: Feature request
+description: Suggest an improvement for the Krythiq web app or CLI
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Describe the problem you want solved and how you think Krythiq should handle it.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of Krythiq would this change?
+      options:
+        - Web app
+        - CLI (`backend/`)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Explain the current pain point. You do not need a full design yet.
+      placeholder: I want to ... because ...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should Krythiq do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Optional. Other ways this could work.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true

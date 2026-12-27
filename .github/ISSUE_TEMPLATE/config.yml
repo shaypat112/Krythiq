@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/shaypat112/Krythiq/blob/main/SECURITY.md
+    about: Please report suspected vulnerabilities privately. Do not open a public issue.

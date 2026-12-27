@@ -1,0 +1,73 @@
+name: Bug report
+description: Report a problem with the Krythiq web app or CLI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please fill in as much detail as you can.
+
+        Do **not** use this form for suspected vulnerabilities. Report those privately using the instructions in [CONTRIBUTING.md](https://github.com/shaypat112/Krythiq/blob/main/CONTRIBUTING.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Where did you see the problem?
+      options:
+        - Web app
+        - CLI (`backend/`)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+      placeholder: I clicked Scan and the page stayed on the loading state.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: List the steps someone else can follow to see the same problem.
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. See error ...
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Node.js and npm versions
+      description: Run `node -v` and `npm -v`. Krythiq expects Node.js 22.20+ and npm 11.13+.
+      placeholder: Node.js 22.24.0, npm 11.13.0
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Paste relevant logs. Remove secrets, tokens, and personal data.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I am not reporting a suspected vulnerability in this public issue.
+          required: true

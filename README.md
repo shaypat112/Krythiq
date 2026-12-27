@@ -101,7 +101,7 @@ public/                   # Static images and social metadata
 
 ### Run everything locally with Docker
 
-Requirements: Docker Desktop (running), Node.js 24+, npm 11.13+, and the Supabase CLI
+Requirements: Docker Desktop (running), Node.js 22.20+, npm 11.13+, and the Supabase CLI
 (`brew install supabase/tap/supabase` on macOS).
 
 ```bash
@@ -157,7 +157,7 @@ The private migrations bootstrap a fresh local database. Running `npm run local:
 
 ### Run the app directly on the host
 
-Requirements: Node.js 24+, npm 11.13+, and a Supabase project (hosted or local Docker).
+Requirements: Node.js 22.20+, npm 11.13+, and a Supabase project (hosted or local Docker).
 
 ### Install and run
 
@@ -458,3 +458,9 @@ Hosted commands use the same authenticated AI routes, action prices, account bal
 Each paid request prints a request ID to stderr before submission. After a network interruption, retry with `--request-id <printed-id>` and identical input. The key includes an action/payload digest; a completed retry returns the cached result with no additional charge. Do not change the selected files when recovering an interrupted request. Pending requests return a retryable conflict; refunded requests require a new ID.
 
 The web project now uses `file:backend` for its CLI dependency so `npx krythiq` uses the local build. Run `npm run install:backend` to prepare source checkouts. For a global source installation, build and run `npm install -g ./backend`; verify both `krythiq --version` and `npx krythiq --version`. Registry users can install this release with `npm install -g krythiq@latest`. Apply `20261017020000_cli_session_lifecycle.sql` before deploying the updated server for renewable 90-day terminal authorizations.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, supported Node.js and npm versions, and the checks to run before opening a change.
+
+Please report suspected vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not open a public issue for security reports.
