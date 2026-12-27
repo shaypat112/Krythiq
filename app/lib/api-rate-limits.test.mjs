@@ -28,9 +28,13 @@ test("billing price ids map to configured plans", () => {
   process.env.STRIPE_PRICE_PRO = "price_pro_test";
   process.env.STRIPE_PRICE_TEAM = "price_team_test";
   process.env.STRIPE_PRICE_MAX = "price_max_test";
+  process.env.STRIPE_PRICE_PRO_YEARLY = "price_pro_year_test";
+  process.env.STRIPE_PRICE_TEAM_YEARLY = "price_team_year_test";
   process.env.STRIPE_PRICE_MAX_YEARLY = "price_max_year_test";
   assert.equal(planFromPriceId("price_pro_test"), "pro");
+  assert.equal(planFromPriceId("price_pro_year_test"), "pro");
   assert.equal(planFromPriceId("price_team_test"), "team");
+  assert.equal(planFromPriceId("price_team_year_test"), "team");
   assert.equal(planFromPriceId("price_max_test"), "max");
   assert.equal(planFromPriceId("price_max_year_test"), "max");
   assert.equal(planFromPriceId("unknown"), "free");

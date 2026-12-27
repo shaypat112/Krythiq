@@ -11,6 +11,9 @@ export async function GET() {
       description: "Security scanning, settings, and session APIs.",
     },
     paths: {
+      "/api/health": {
+        get: { summary: "Readiness and configuration diagnostics without secrets" },
+      },
       "/api/notifications": {
         get: { summary: "List notifications" },
         post: { summary: "Mark notifications read" },
