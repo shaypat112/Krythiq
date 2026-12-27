@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { normalizeCloudLabel } from "@/app/lib/cloud-terminal";
 import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
 import { RequestAuthError } from "@/app/lib/server/supabaseRest";
-import { createCloudToken, listCloudTokens, revokeCloudToken } from "@/app/lib/server/cloudTerminalStore";
+import { createCloudToken, getCloudTerminalStorageMode, listCloudTokens, revokeCloudToken } from "@/app/lib/server/cloudTerminalStore";
 import { cloudClientKey, consumeCloudRateLimit } from "@/app/lib/server/cloudTerminalRateLimit";
 import { logServerError } from "@/app/lib/server/logger";
 
@@ -13,7 +13,8 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status, 
 export async function GET(request: Request) {
   try {
     const { userId } = await requireVerifiedRequestAuth(request);
-    return json({ tokens: await listCloudTokens(userId) });
+    const tokens = await listCloudTokens(userId);
+    return json({ tokens, storageMode: getCloudTerminalStorageMode() });
   } catch (error) {
     if (error instanceof RequestAuthError) return json({ error: error.message }, error.status);
     logServerError("cloud.tokens_list_failed", error);
