@@ -9,7 +9,7 @@ import { validatePublicHttpsUrl } from "@/app/lib/server/outboundRequests";
 import { apiPlanCatalog, normalizeApiLimits, planFromPriceId } from "@/app/lib/api-rate-limits";
 import { normalizeAiSettings } from "@/app/lib/ai-settings";
 import { normalizeDisplayName, normalizeHttpsAvatarUrl, normalizeUsername } from "@/app/lib/public-origin";
-import { preserveCloudSecretsInSettings, stripCloudSecretsFromSettings } from "@/app/lib/server/cloudTerminalStore";
+import { saveUserSettingsPreservingCloudSecrets, stripCloudSecretsFromSettings } from "@/app/lib/server/cloudTerminalStore";
 
 export const runtime = "nodejs";
 
@@ -134,47 +134,12 @@ export async function POST(request: Request) {
       ...aiSettings,
     };
 
-    const settingsPayload = {
-      user_id: userId,
-      data: await preserveCloudSecretsInSettings(userId, normalized).catch(() => normalized),
-      updated_at: new Date().toISOString(),
-    };
-
-    const settingsRes = await supabaseFetch(env, "user_settings", {
-      method: "POST",
-      accessToken,
-      headers: {
-        Prefer: "resolution=merge-duplicates,return=representation",
-      },
-      body: JSON.stringify(settingsPayload),
-    });
-
     let savedData: SettingsRow | Record<string, unknown> | null = null;
-
-    if (!settingsRes.ok) {
-      const legacyRes = await supabaseFetch(env, "user_settings", {
-        method: "POST",
-        accessToken,
-        headers: {
-          Prefer: "resolution=merge-duplicates,return=representation",
-        },
-        body: JSON.stringify({
-          user_id: userId,
-          email_alerts: settings.emailNotifications ?? true,
-          scan_depth: settings.scanDepth ?? 3,
-          ignored_paths: settings.ignoredPaths ?? "",
-          updated_at: new Date().toISOString(),
-        }),
-      });
-
-      if (!legacyRes.ok) {
-        return NextResponse.json({ error: "Unable to save settings." }, { status: 500 });
-      }
-      const legacyRows = await legacyRes.json();
-      savedData = legacyRows?.[0] ?? null;
-    } else {
-      const savedRows = await settingsRes.json();
-      savedData = savedRows?.[0] ?? null;
+    try {
+      const savedSettings = await saveUserSettingsPreservingCloudSecrets(userId, normalized);
+      savedData = { data: savedSettings };
+    } catch {
+      return NextResponse.json({ error: "Unable to save settings." }, { status: 503 });
     }
 
     const webhookPayload = {

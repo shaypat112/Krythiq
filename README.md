@@ -387,6 +387,47 @@ Keep that table service-role only.
 
 **Missing-table decision:** if `stripe_webhook_events` is absent, Krythiq writes a loud warning log (`stripe.webhook.idempotency_table_missing`) and still processes the event so billing can recover in local or partially migrated environments. Duplicate Stripe deliveries can then send duplicate billing notifications. Token purchase crediting remains idempotent through `credit_token_purchase`. For production, create the table and set `STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY=true`. With that flag, a missing table returns HTTP 503 so Stripe retries instead of processing without dedupe. `GET /api/health` reports `checks.stripe.idempotency` as `required` or `optional`; it does not probe the database. If marking an event `processed` or `failed` fails after the handler finishes, Krythiq logs `stripe.webhook.idempotency_state_update_failed` at error level with the event id.
 
+### Cloud Terminal tables
+
+Mobile & Cloud Terminal stores hashed `kry_cloud_` tokens and pairing codes in dedicated tables. If the private schema does not already include them, add:
+
+```sql
+create table if not exists public.cloud_terminal_tokens (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  label text not null,
+  token_prefix text not null,
+  token_hash text not null unique,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+create index if not exists cloud_terminal_tokens_user_id_idx
+  on public.cloud_terminal_tokens (user_id);
+create index if not exists cloud_terminal_tokens_token_hash_idx
+  on public.cloud_terminal_tokens (token_hash);
+alter table public.cloud_terminal_tokens enable row level security;
+revoke all on public.cloud_terminal_tokens from anon, authenticated;
+
+create table if not exists public.cloud_terminal_pairings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  token_id uuid not null,
+  code_hash text not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz
+);
+create index if not exists cloud_terminal_pairings_user_id_idx
+  on public.cloud_terminal_pairings (user_id);
+alter table public.cloud_terminal_pairings enable row level security;
+revoke all on public.cloud_terminal_pairings from anon, authenticated;
+```
+
+Keep both tables service-role only. Do not add policies that let `anon` or `authenticated` roles read hashes.
+
+**How to tell tables from the fallback:** if those tables are missing, Krythiq stores hashed tokens in `user_settings.data` and writes a structured warning log `cloud.terminal.storage_fallback`. After a signed-in Cloud Terminal request, `GET /api/cloud/tokens` also returns `storageMode` as `tables` or `fallback`. `GET /api/health` does not query the database. For production, create the tables above so token writes no longer share the settings JSON blob.
+
+Fallback writes still serialize per user and compare-and-swap on `user_settings.updated_at`, and a settings save fails with HTTP 503 if those stored secrets cannot be preserved.
+
 Before opening a change, run:
 
 ```bash
