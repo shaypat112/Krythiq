@@ -21,8 +21,8 @@ export async function doctorCommand(directory: string = ".", options: { format: 
   const root = path.resolve(directory);
   const checks: Check[] = [];
   const [major, minor] = process.versions.node.split(".").map(Number);
-  const nodeOk = major > 22 || (major === 22 && minor >= 13);
-  checks.push({ name: "Node.js", status: nodeOk ? "pass" : "fail", detail: nodeOk ? process.version : "Node.js 22.13 or newer is required." });
+  const nodeOk = major > 22 || (major === 22 && minor >= 20);
+  checks.push({ name: "Node.js", status: nodeOk ? "pass" : "fail", detail: nodeOk ? process.version : "Node.js 22.20 or newer is required." });
   const stat = await fs.stat(root).catch(() => null);
   checks.push({ name: "Project directory", status: stat?.isDirectory() ? "pass" : "fail", detail: stat?.isDirectory() ? root : "Choose an existing project directory." });
   if (stat?.isDirectory()) {

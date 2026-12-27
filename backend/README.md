@@ -6,7 +6,7 @@ Krythiq is a local command-line wrapper for security scanning and optional termi
 
 ## Requirements and installation
 
-- Node.js 22.13 or newer
+- Node.js 22.20 or newer
 - Optional: [Semgrep](https://semgrep.dev/) on `PATH` for Semgrep findings
 - Optional: an Anthropic API key for trace analysis
 - Optional: a Mistral API key for scan summaries
