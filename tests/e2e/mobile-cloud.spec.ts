@@ -86,6 +86,49 @@ test.describe("mobile workspace and cloud terminal", () => {
     ).toBeLessThanOrEqual(390);
   });
 
+  test("retries Mobile Cloud after a load failure", async ({ page }) => {
+    await signIn(page, "/settings");
+    let connectAttempts = 0;
+    await page.route("**/api/**", async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === "/api/cloud/connect") {
+        connectAttempts += 1;
+        if (connectAttempts === 1) {
+          return route.fulfill({
+            status: 503,
+            json: { error: "Unable to load cloud status." },
+          });
+        }
+        return route.fulfill({
+          json: {
+            connected: true,
+            origin: "http://127.0.0.1:5191",
+            plan: "free",
+            balance: 120,
+            tokens: [],
+          },
+        });
+      }
+      if (pathname === "/api/cloud/tokens") {
+        return route.fulfill({ json: { tokens: [] } });
+      }
+      const payloads: Record<string, unknown> = {
+        "/api/settings/load": {
+          settings: { fullName: "Mobile Tester", username: "mobile" },
+        },
+        "/api/tokens": { balance: 120, costs: {}, transactions: [] },
+        "/api/teams/list": { teams: [] },
+        "/api/notifications": { notifications: [] },
+      };
+      return route.fulfill({ json: payloads[pathname] ?? {} });
+    });
+    await page.goto("/settings?section=mobile");
+    await expect(page.getByText("Unable to load cloud status.")).toBeVisible();
+    await page.getByRole("button", { name: "Retry" }).tap();
+    await expect(page.getByText("Cloud connection")).toBeVisible();
+    await expect(page.getByText("120 Tokens")).toBeVisible();
+  });
+
   test("shows Mobile Cloud terminal connect in account settings", async ({
     page,
   }) => {
@@ -151,6 +194,18 @@ test.describe("mobile workspace and cloud terminal", () => {
     ).toBeVisible();
     await expect(page.getByText("Cloud connection")).toBeVisible();
     await expect(page.getByText("120 Tokens")).toBeVisible();
+    await expect(
+      page.getByText(
+        "No cloud tokens yet. Create a token to pair this phone or a mobile terminal.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Confirm code" }),
+    ).toBeDisabled();
+    await page.getByPlaceholder("ABCD-EFGH").fill("IIII-0000");
+    await expect(
+      page.getByRole("button", { name: "Confirm code" }),
+    ).toBeDisabled();
     await page.getByRole("button", { name: "Create token" }).tap();
     await expect(
       page.getByText("Copy this token now. It will not be shown again."),

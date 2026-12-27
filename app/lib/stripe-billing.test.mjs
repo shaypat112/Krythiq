@@ -8,14 +8,16 @@ import {
   fallbackPlans,
   formatPlanName,
   isActiveSubscriptionStatus,
+  isConfiguredSubscriptionPrice,
   parseCheckoutSelection,
+  planIdFromPriceId,
   planPriceId,
   readCheckoutReturn,
   yearlyDiscountPercent,
 } from "./billing-plans.ts";
 import { checkoutSyncMessage, isCheckoutSessionId } from "./billing-sync.ts";
 import { getStripeConfig, isAllowedPublishableKey, stripeConfigurationError } from "./stripe.ts";
-import { hasPaymentFailure } from "./billing-usage.ts";
+import { hasPaymentFailure, toUsageItems } from "./billing-usage.ts";
 
 const checkoutRoute = await readFile(new URL("../api/billing/checkout/route.ts", import.meta.url), "utf8");
 const portalRoute = await readFile(new URL("../api/billing/portal/route.ts", import.meta.url), "utf8");
@@ -83,6 +85,15 @@ test("checkout selection accepts only server-known plans and cycles", () => {
   assert.equal(formatPlanName("price_team_year", priceConfig), "Plus");
   assert.equal(formatPlanName("price_pro_month", priceConfig), "Pro");
   assert.equal(formatPlanName("price_max_year", priceConfig), "Max");
+  assert.equal(planIdFromPriceId("price_pro_year", priceConfig), "pro");
+  assert.equal(planIdFromPriceId("price_team_month", priceConfig), "team");
+  assert.equal(planIdFromPriceId("price_max_month", priceConfig), "max");
+  assert.equal(planIdFromPriceId("price_unknown", priceConfig), null);
+  assert.equal(planIdFromPriceId(null, priceConfig), null);
+  assert.equal(isConfiguredSubscriptionPrice("price_max_year", priceConfig), true);
+  assert.equal(isConfiguredSubscriptionPrice("price_attacker", priceConfig), false);
+  assert.equal(formatPlanName(null, priceConfig), "No active plan");
+  assert.equal(formatPlanName("price_custom", priceConfig), "Custom");
 });
 
 test("catalog fallbacks keep the 20 percent yearly discount", () => {
@@ -164,6 +175,8 @@ test("checkout return URLs and session IDs stay on the configured public origin 
   assert.equal(isCheckoutSessionId("cs_live_ABC123"), true);
   assert.equal(isCheckoutSessionId("cs_test_abc/../x"), false);
   assert.match(checkoutSyncMessage("tokens", "paid"), /Tokens/);
+  assert.match(checkoutSyncMessage("subscription", "open"), /still open/);
+  assert.match(checkoutSyncMessage("subscription", "expired"), /expired/);
 });
 
 test("failed subscription states stay visible to billing UI", () => {
@@ -172,6 +185,19 @@ test("failed subscription states stay visible to billing UI", () => {
   assert.equal(hasPaymentFailure("active"), false);
   assert.equal(isActiveSubscriptionStatus("trialing"), true);
   assert.equal(isActiveSubscriptionStatus("canceled"), false);
+  assert.deepEqual(toUsageItems([{
+    id: "txn_1",
+    amount: 15,
+    transaction_type: "debit",
+    description: "Architecture health",
+    created_at: "2026-12-27T00:00:00.000Z",
+  }]), [{
+    id: "txn_1",
+    activity: "Architecture health",
+    date: "2026-12-27T00:00:00.000Z",
+    type: "debit",
+    tokens: 15,
+  }]);
 });
 
 test("billing routes bind checkout and portal to verified users and public origin", () => {

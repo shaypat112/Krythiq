@@ -4,6 +4,7 @@ import Stripe from "stripe";
 import { getConfiguredTokenPack, isTokenPackId } from "@/app/lib/token-packs";
 import { getStripeClient, getStripeConfig } from "@/app/lib/stripe";
 import { isConfiguredSubscriptionPrice } from "@/app/lib/billing-plans";
+import { interpretStripeWebhookClaim } from "@/app/lib/stripe-webhook";
 import { adminSupabaseFetch } from "@/app/lib/server/admin";
 import { createNotification } from "@/app/lib/server/notifications";
 import { getSupabaseEnv } from "@/app/lib/server/supabaseRest";
@@ -229,15 +230,16 @@ export async function claimStripeWebhookEvent(event: Stripe.Event) {
   const existing = await adminSupabaseFetch(
     `stripe_webhook_events?event_id=eq.${encodeURIComponent(event.id)}&select=event_id&limit=1`,
   );
-  if (existing.status === 404 || existing.status === 406) {
+  const rows = existing.ok ? await existing.json() as Array<{ event_id?: string }> : [];
+  const claim = interpretStripeWebhookClaim(existing.status, rows);
+  if (claim === "unavailable") {
     logServerInfo("stripe.webhook.idempotency_table_missing", { eventId: event.id });
     return "unavailable" as const;
   }
-  if (!existing.ok) {
+  if (claim === "error") {
     throw new Error("Unable to check Stripe webhook idempotency.");
   }
-  const rows = await existing.json() as Array<{ event_id?: string }>;
-  return rows[0]?.event_id ? "duplicate" as const : "fresh" as const;
+  return claim;
 }
 
 export async function recordStripeWebhookEvent(event: Stripe.Event) {
