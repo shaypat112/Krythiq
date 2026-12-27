@@ -45,6 +45,7 @@
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
+    "sync:builtin-rules": "node scripts/sync-builtin-rules.mjs",
     "prepublishOnly": "npm run typecheck && npm run lint && npm test",
     "prepare": "npm run build"
   },

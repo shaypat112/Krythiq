@@ -20,11 +20,20 @@ const jwtDecodeWithoutVerify: RuleValidator = (_match, sourceLine) => {
   return !/\b(?:verify|verifyJwt|jwtVerify|getUser)\b/.test(sourceLine);
 };
 
+const githubEventEnvBinding = /^\s*[A-Za-z_][\w-]*:\s*\$\{\{?\s*github\.event\./;
+const executableWorkflowKey = /^\s*(?:run|script|shell)\s*:/i;
+
+const skipGithubEventEnvBinding: RuleValidator = (_match, sourceLine) => {
+  if (commentLine.test(sourceLine)) return false;
+  return executableWorkflowKey.test(sourceLine) || !githubEventEnvBinding.test(sourceLine);
+};
+
 export const ruleValidators: Record<string, RuleValidator> = {
   non_placeholder_secret: nonPlaceholderSecret,
   skip_comment: skipComment,
   security_sensitive_random: securitySensitiveRandom,
   jwt_decode_without_verify: jwtDecodeWithoutVerify,
+  skip_github_event_env_binding: skipGithubEventEnvBinding,
 };
 
 export function isPlaceholderEnvFile(fileName: string) {

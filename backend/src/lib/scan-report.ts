@@ -18,7 +18,7 @@ export interface Finding {
   message: string;
   snippet?: string;
   suggestion?: string;
-  source: "rules" | "semgrep" | "npm-audit" | "ai";
+  source: "builtin-rules" | "rules" | "semgrep" | "npm-audit" | "ai";
 }
 export const SEVERITY_SCORE: Record<Severity, number> = { low: 30, medium: 55, high: 75, critical: 90 };
 export function exceedsThreshold(findings: Finding[], severity: Severity) {
@@ -51,7 +51,7 @@ export function parseScanReport(value: unknown): { findings: Finding[]; aiSummar
     throw new Error("Expected a Krythiq JSON report with a findings array (at most 100,000 findings).");
   }
   const findings = value.findings as unknown[];
-  const sources = ["rules", "semgrep", "npm-audit", "ai"];
+  const sources = ["builtin-rules", "rules", "semgrep", "npm-audit", "ai"];
   for (const [index, finding] of findings.entries()) {
     const f = finding as Partial<Finding> | null;
     if (!f || typeof f !== "object" || typeof f.file !== "string" || !f.file ||

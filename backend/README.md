@@ -97,13 +97,14 @@ Optional missing tools produce warnings. Failed required checks exit 1; `--stric
 
 ## `krythiq scan [path]`
 
-The scan command accepts a directory (default `.`) and discovers `ts`, `tsx`, `js`, `jsx`, `py`, `go`, `rs`, `java`, `cs`, and `php` files. It combines:
+The scan command accepts a directory (default `.`) and discovers `ts`, `tsx`, `js`, `jsx`, `py`, `go`, `rs`, `java`, `cs`, and `php` files, plus `yml` and `yaml` files such as GitHub Actions workflows. It combines:
 
+- the built-in Krythiq rule pack (the same 43 pattern rules used by the web scanner), applied by default;
 - patterns from `.krythiq/rules.json` or `--rules`;
 - Semgrep `scan --config auto`, when Semgrep is installed; and
 - `npm audit --omit=dev`, when the scanned directory contains `package-lock.json`.
 
-Semgrep and npm-audit failures are warnings: the other available engines still run. No built-in pattern rules are bundled, so a scan without Semgrep and without a custom rules file performs only npm-audit when a lockfile exists.
+Semgrep and npm-audit failures are warnings: the other available engines still run. Built-in rules run locally with no extra install, so `krythiq scan .` can still flag obvious issues such as `eval(` when Semgrep is missing. Use `--no-builtin-rules` to skip that pack. Findings from the built-in pack use `"source": "builtin-rules"` so reports can tell them apart from custom rules (`"rules"`), Semgrep, and npm audit.
 
 ```bash
 krythiq scan ./src
@@ -114,6 +115,7 @@ krythiq scan --format sarif
 krythiq scan --ci --fail-on high
 krythiq scan --ignore "generated/**" "fixtures/**"
 krythiq scan --rules ./security-rules.json
+krythiq scan --no-builtin-rules --no-semgrep --no-audit
 ```
 
 Scans remain local by default. Add `--save` to put the result in Krythiq.dev
@@ -181,7 +183,7 @@ krythiq report .krythiq/reports/scan.json --ci --fail-on high
 krythiq scan . --rules ./security-rules.json --no-semgrep --no-audit
 ```
 
-Both external engines are enabled by default when applicable. `--no-semgrep` skips Semgrep; `--no-audit` skips npm audit. These flags do not disable custom rules, or AI/publishing enabled through config or environment. For a scan with no outbound requests, set `NO_UPDATE_NOTIFIER=1`, use reviewed custom rules and both engine-disabling flags, and leave AI, dashboard saving, and publishing disabled. There is no built-in rule pack: disabling both engines without providing rules performs no vulnerability checks.
+The built-in rule pack and both external engines are enabled by default when applicable. `--no-builtin-rules` skips the built-in pack; `--no-semgrep` skips Semgrep; `--no-audit` skips npm audit. These flags do not disable custom rules, or AI/publishing enabled through config or environment. For a scan with no outbound requests, set `NO_UPDATE_NOTIFIER=1`, keep the built-in pack or reviewed custom rules, disable both external engines, and leave AI, dashboard saving, and publishing disabled. Disabling the built-in pack and both engines without providing custom rules performs no vulnerability checks.
 
 ### Optional AI summary
 
@@ -249,7 +251,7 @@ Environment overrides: `KRYTHIQ_TRACE_MODEL`, `KRYTHIQ_MODEL`, or `ANTHROPIC_MOD
 ## Troubleshooting and security
 
 - Run `krythiq --help` to confirm the binary is available. If a global install is not on `PATH`, use your package manager's documented global-bin setup or run a project-local binary through that manager.
-- If Semgrep is unavailable, install it separately or provide `.krythiq/rules.json`; Krythiq does not silently substitute built-in rules.
+- If Semgrep is unavailable, the built-in Krythiq rule pack still scans discovered files. Install Semgrep for extra coverage, or pass `--no-builtin-rules` if you only want custom rules.
 - Use `--no-ai` when source-derived trace data must not leave the machine. Review Semgrep's network behavior before using `--config auto` in restricted environments.
 - Never commit Anthropic, Mistral, or Supabase credentials. Treat custom rules and shell command strings as trusted input.
 - A publish failure is a warning; inspect stderr and your Supabase RLS policy before assuming history was stored.

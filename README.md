@@ -38,7 +38,7 @@ Krythiq is split into two applications that share the same product domain but ru
 
 ┌──────────────────────────────── Local CLI ──────────────────────────────────┐
 │                                                                             │
-│  krythiq scan ──► file discovery ──► custom rules + Semgrep + npm audit      │
+│  krythiq scan ──► discovery ──► builtin + custom rules + Semgrep + npm audit │
 │  krythiq run  ──► wrapped process ──► trace extraction ──► Anthropic         │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
