@@ -49,16 +49,20 @@ export function LandingExperience() {
         <section className={styles.hero} aria-labelledby="hero-heading">
           <div className={styles.heroCopy}>
             <TypedHeadline />
-            <p className={styles.intro}>Scan your repository for security issues, architecture problems, and slow code. See which files and lines need attention.</p>
+            <p className={`${styles.intro} ${styles.desktopOnly}`}>Scan your repository for security issues, architecture problems, and slow code. See which files and lines need attention.</p>
+            <p className={`${styles.intro} ${styles.mobileOnly}`}>Scan a repository. See what to fix.</p>
             <div className={styles.actions}>
-              <LandingCta href="/scan">Get Started <ArrowRight size={16} aria-hidden="true" /></LandingCta>
-              <a href="#example-report" className={styles.textLink}>Explore a report</a>
+              <LandingCta href="/scan"><span className={styles.desktopOnly}>Get Started</span><span className={styles.mobileOnly}>Start scanning</span> <ArrowRight size={16} aria-hidden="true" /></LandingCta>
+              <a href="#example-report" className={`${styles.textLink} ${styles.desktopOnly}`}>Explore a report</a>
+              <Link href="/auth" className={`${styles.textLink} ${styles.mobileOnly}`}>Sign in</Link>
             </div>
           </div>
-          <ReportPreview />
+          <div className={styles.desktopOnly}>
+            <ReportPreview />
+          </div>
         </section>
 
-        <section id="use-cases" className={styles.useCases} aria-labelledby="use-cases-heading">
+        <section id="use-cases" className={`${styles.useCases} ${styles.desktopOnly}`} aria-labelledby="use-cases-heading">
           <h2 id="use-cases-heading">Use cases</h2>
           <div className={styles.caseGrid}>
             {useCases.map(({ title, description, href, action }) => (
@@ -103,7 +107,7 @@ export function LandingExperience() {
           </ol>
         </section>
 
-        <section className={styles.cliSection} aria-labelledby="cta-heading">
+        <section className={`${styles.cliSection} ${styles.desktopOnly}`} aria-labelledby="cta-heading">
           <LandingGlass>
             <div className={styles.finalCta}>
               <div>

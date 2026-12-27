@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppearanceSettings } from "./appearance";
 import { RepositoryConnections } from "./repositories";
+import Link from "next/link";
 
 export function AccountSection() {
   const { settings, update, save, saving, setStatus, setError } = useSettings();
@@ -95,6 +96,11 @@ export function AccountSection() {
         </div>
       </div>
 
+    </SectionCard>
+    <SectionCard title="Mobile & Cloud Terminal" description="Connect a phone or mobile terminal to this account, Tokens, and Krythiq Cloud.">
+      <Button asChild className="h-11 w-full sm:w-auto">
+        <Link href="/settings?section=mobile">Open Mobile Cloud</Link>
+      </Button>
     </SectionCard>
     <AppearanceSettings />
     <SectionCard title="Connected sign-in methods" description="Link identities for convenient sign-in. This does not grant repository, server-admin, posting, or company-page permissions.">

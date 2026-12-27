@@ -1,7 +1,7 @@
 "use client";
 import React, { Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Check, ChevronRight, Loader2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -15,6 +15,7 @@ import {
   Mail,
   Coins,
   Terminal,
+  Smartphone,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { SettingsProvider, useSettings } from "./profile/context";
@@ -28,6 +29,7 @@ const NAV_SECTIONS = [
   { id: "teams", label: "Teams", icon: Users },
   { id: "integrations", label: "Integrations", icon: Plug },
   { id: "cli", label: "CLI", icon: Terminal },
+  { id: "mobile", label: "Mobile Cloud", icon: Smartphone },
   { id: "email", label: "Email", icon: Mail },
   { id: "tokens", label: "Tokens", icon: Coins },
   { id: "notifications", label: "Notifications", icon: BellRing },
@@ -101,37 +103,30 @@ function Sidebar({ active }: { active: SectionId }) {
 
 function MobileSettingsNav({ active }: { active: SectionId }) {
   const { save, saving } = useSettings();
+  const router = useRouter();
   const sections = NAV_SECTIONS;
-  const glass = active === "billing";
 
   return (
-    <div className="clear-navigation bg-transparent p-3 sm:hidden">
-      <nav className="flex gap-2 overflow-x-auto pb-2" aria-label="Settings sections">
-        {sections.map(({ id, label, icon: Icon }) => (
-          <Link
-            key={id}
-            href={`/settings?section=${id}`}
-            aria-current={active === id ? "page" : undefined}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm",
-              active === id
-                ? glass
-                  ? cn(glassControlClass, "text-foreground")
-                  : "border-foreground/20 bg-foreground text-background"
-                : glass
-                  ? "border-white/[0.08] bg-transparent text-muted-foreground"
-                  : "border-border bg-card text-muted-foreground",
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            {label}
-          </Link>
-        ))}
-      </nav>
+    <div className="mobile-sticky-nav clear-navigation sticky top-[4.25rem] z-20 -mx-4 mb-3 space-y-2 px-4 py-3 sm:hidden">
+      <label className="block text-sm">
+        <span className="mb-1.5 block font-medium">Settings</span>
+        <select
+          aria-label="Settings sections"
+          className="h-11 w-full rounded-lg border border-border bg-background px-3 text-base"
+          value={active}
+          onChange={(event) => {
+            router.push(`/settings?section=${event.target.value}`);
+          }}
+        >
+          {sections.map(({ id, label }) => (
+            <option key={id} value={id}>{label}</option>
+          ))}
+        </select>
+      </label>
       <button
         onClick={save}
         disabled={saving}
-        className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg bg-foreground py-2 text-sm font-medium text-background disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-foreground text-sm font-medium text-background disabled:cursor-not-allowed disabled:opacity-50"
       >
         {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
         {saving ? "Saving…" : "Save changes"}
@@ -168,7 +163,7 @@ function SettingsInner({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 flex-1">
         <MobileSettingsNav active={active} />
 
-      <div className="px-1 py-2 sm:px-0 sm:py-1">
+      <div className="px-1 py-2 pt-3 sm:px-0 sm:py-1">
         <div className="mx-auto max-w-5xl space-y-6">
           {children}
         </div>

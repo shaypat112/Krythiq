@@ -166,9 +166,9 @@ export default function DocsLayout({
         </div>
       </aside>
 
-      <details className="clear-navigation mb-6 bg-transparent p-4 md:hidden">
-        <summary className="cursor-pointer text-sm font-medium">Documentation sections</summary>
-        <nav aria-label="Documentation sections" className="mt-3 grid grid-cols-2 gap-2">
+      <details className="mobile-sticky-nav clear-navigation sticky top-[4.25rem] z-20 mb-4 px-4 py-2 md:hidden">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Documentation sections</summary>
+        <nav aria-label="Documentation sections" className="mt-3 grid grid-cols-1 gap-2">
           {[
             ["/documentation", "Introduction"],
             ["/documentation/installation", "Installation"],
@@ -179,7 +179,7 @@ export default function DocsLayout({
             ["/documentation/ai-detection", "AI analysis"],
             ["/documentation/system-design", "System design"],
             ["/documentation/config", "Configuration"],
-          ].map(([href, label]) => <Link key={href} href={href} className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">{label}</Link>)}
+          ].map(([href, label]) => <Link key={href} href={href} className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">{label}</Link>)}
         </nav>
       </details>
       <div className="min-w-0 flex-1 bg-transparent p-5 sm:p-8 md:p-16">

@@ -9,6 +9,7 @@ import {
 import { purgeUserData } from "@/app/lib/server/retention";
 import { normalizeApiLimits, planFromPriceId } from "@/app/lib/api-rate-limits";
 import { defaultAiSettings, normalizeAiSettings } from "@/app/lib/ai-settings";
+import { stripCloudSecretsFromSettings } from "@/app/lib/server/cloudTerminalStore";
 
 export const runtime = "nodejs";
 
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
     }
 
     const profile = profileRows?.[0] ?? {};
-    const storedSettings = settingsRows?.[0]?.data ?? {};
+    const storedSettings = stripCloudSecretsFromSettings(settingsRows?.[0]?.data ?? {});
     const webhook = webhookRows?.[0] ?? {};
     const billingRows = billingRes.ok ? await billingRes.json() : [];
     const billing = billingRows?.[0] as { price_id?: string | null; status?: string | null } | undefined;

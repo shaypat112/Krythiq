@@ -9,6 +9,7 @@ import { validatePublicHttpsUrl } from "@/app/lib/server/outboundRequests";
 import { apiPlanCatalog, normalizeApiLimits, planFromPriceId } from "@/app/lib/api-rate-limits";
 import { normalizeAiSettings } from "@/app/lib/ai-settings";
 import { normalizeDisplayName, normalizeHttpsAvatarUrl, normalizeUsername } from "@/app/lib/public-origin";
+import { preserveCloudSecretsInSettings, stripCloudSecretsFromSettings } from "@/app/lib/server/cloudTerminalStore";
 
 export const runtime = "nodejs";
 
@@ -135,7 +136,7 @@ export async function POST(request: Request) {
 
     const settingsPayload = {
       user_id: userId,
-      data: normalized,
+      data: await preserveCloudSecretsInSettings(userId, normalized).catch(() => normalized),
       updated_at: new Date().toISOString(),
     };
 
@@ -198,7 +199,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unable to save webhook settings." }, { status: 500 });
     }
 
-    return NextResponse.json({ settings: savedData && "data" in savedData ? savedData.data ?? normalized : normalized });
+    const savedSettings = savedData && "data" in savedData && savedData.data && typeof savedData.data === "object"
+      ? stripCloudSecretsFromSettings(savedData.data as Record<string, unknown>)
+      : normalized;
+    return NextResponse.json({ settings: savedSettings });
   } catch (error) {
     if (error instanceof RequestAuthError) {
       return NextResponse.json({ error: error.status === 403 ? error.message : "Unauthorized" }, { status: error.status });
