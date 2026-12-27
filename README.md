@@ -193,6 +193,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY=true
 STRIPE_PRICE_PRO=
 STRIPE_PRICE_TEAM=
 STRIPE_PRICE_MAX=
@@ -327,7 +328,9 @@ Point a Stripe webhook endpoint at `https://<your-domain>/api/stripe/webhook` an
 
 Enable the Stripe Customer Portal for payment-method updates, invoices, and plan changes. Checkout and portal return URLs use `NEXT_PUBLIC_SITE_URL`.
 
-Webhook handling verifies the raw request body, ignores duplicate `event.id` values when the `stripe_webhook_events` table is present, and always resynchronizes subscription state from Stripe so out-of-order events cannot overwrite newer status. Token packs are credited only after a paid Checkout Session matches the configured pack price, quantity, amount, and currency.
+Webhook handling verifies the raw request body, claims each Stripe `event.id` before any billing work runs, and always resynchronizes subscription state from Stripe so out-of-order events cannot overwrite newer status. Token packs are credited only after a paid Checkout Session matches the configured pack price, quantity, amount, and currency.
+
+The claim is an atomic insert on `event_id`. The first delivery stores the event as `processing`. A second delivery of the same id is skipped when the row is already `processed`, asked to retry when another worker is still `processing`, and allowed to run again when the previous attempt is `failed`. After a successful handler the row becomes `processed`. If processing throws, the row becomes `failed` and Stripe can retry.
 
 If the private schema does not already include webhook idempotency storage, add:
 
@@ -335,12 +338,54 @@ If the private schema does not already include webhook idempotency storage, add:
 create table if not exists public.stripe_webhook_events (
   event_id text primary key,
   event_type text not null,
-  processed_at timestamptz not null default now()
+  status text not null default 'processed'
+    check (status in ('processing', 'processed', 'failed')),
+  claimed_at timestamptz not null default now(),
+  processed_at timestamptz,
+  updated_at timestamptz not null default now()
 );
 alter table public.stripe_webhook_events enable row level security;
 ```
 
-Keep that table service-role only. Token purchase crediting remains idempotent through `credit_token_purchase` even before this table exists.
+If the table already exists from an earlier Krythiq release, migrate it before relying on retry-safe claims:
+
+```sql
+alter table public.stripe_webhook_events
+  add column if not exists status text,
+  add column if not exists claimed_at timestamptz,
+  add column if not exists updated_at timestamptz;
+
+update public.stripe_webhook_events
+set
+  status = coalesce(status, 'processed'),
+  claimed_at = coalesce(claimed_at, processed_at, now()),
+  updated_at = coalesce(updated_at, processed_at, now())
+where status is null
+   or claimed_at is null
+   or updated_at is null;
+
+alter table public.stripe_webhook_events
+  alter column status set default 'processed',
+  alter column status set not null,
+  alter column claimed_at set default now(),
+  alter column claimed_at set not null,
+  alter column updated_at set default now(),
+  alter column updated_at set not null,
+  alter column processed_at drop not null,
+  alter column processed_at drop default;
+
+alter table public.stripe_webhook_events
+  drop constraint if exists stripe_webhook_events_status_check;
+alter table public.stripe_webhook_events
+  add constraint stripe_webhook_events_status_check
+  check (status in ('processing', 'processed', 'failed'));
+```
+
+Existing rows become `processed`, which matches the old behavior of recording an event only after a successful handler. Until that migration runs, Krythiq falls back to the original columns: it still inserts the `event_id` before processing, treats a conflict as a duplicate, and deletes the row if processing fails so Stripe can retry.
+
+Keep that table service-role only.
+
+**Missing-table decision:** if `stripe_webhook_events` is absent, Krythiq writes a loud warning log (`stripe.webhook.idempotency_table_missing`) and still processes the event so billing can recover in local or partially migrated environments. Duplicate Stripe deliveries can then send duplicate billing notifications. Token purchase crediting remains idempotent through `credit_token_purchase`. For production, create the table and set `STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY=true`. With that flag, a missing table returns HTTP 503 so Stripe retries instead of processing without dedupe. `GET /api/health` reports `checks.stripe.idempotency` as `required` or `optional`; it does not probe the database. If marking an event `processed` or `failed` fails after the handler finishes, Krythiq logs `stripe.webhook.idempotency_state_update_failed` at error level with the event id.
 
 Before opening a change, run:
 

@@ -4,11 +4,18 @@ import Stripe from "stripe";
 import { getConfiguredTokenPack, isTokenPackId } from "@/app/lib/token-packs";
 import { getStripeClient, getStripeConfig } from "@/app/lib/stripe";
 import { isConfiguredSubscriptionPrice } from "@/app/lib/billing-plans";
-import { interpretStripeWebhookClaim } from "@/app/lib/stripe-webhook";
+import {
+  interpretExistingStripeWebhookEvent,
+  interpretStripeWebhookInsert,
+  isMissingStripeWebhookColumn,
+  isMissingStripeWebhookEventsTable,
+  STRIPE_WEBHOOK_PROCESSING_STALE_MS,
+  stripeWebhookRequiresIdempotency,
+} from "@/app/lib/stripe-webhook";
 import { adminSupabaseFetch } from "@/app/lib/server/admin";
 import { createNotification } from "@/app/lib/server/notifications";
 import { getSupabaseEnv } from "@/app/lib/server/supabaseRest";
-import { logServerError, logServerInfo } from "@/app/lib/server/logger";
+import { logServerError, logServerInfo, logServerWarn } from "@/app/lib/server/logger";
 
 type BillingSyncPayload = {
   user_id: string;
@@ -226,38 +233,253 @@ export async function processStripeEvent(event: Stripe.Event) {
   }
 }
 
-export async function claimStripeWebhookEvent(event: Stripe.Event) {
-  const existing = await adminSupabaseFetch(
-    `stripe_webhook_events?event_id=eq.${encodeURIComponent(event.id)}&select=event_id&limit=1`,
-  );
-  const rows = existing.ok ? await existing.json() as Array<{ event_id?: string }> : [];
-  const claim = interpretStripeWebhookClaim(existing.status, rows);
-  if (claim === "unavailable") {
-    logServerInfo("stripe.webhook.idempotency_table_missing", { eventId: event.id });
-    return "unavailable" as const;
+type StripeWebhookClaimResult = "fresh" | "duplicate" | "in_progress" | "unavailable";
+
+type StripeWebhookEventRow = {
+  event_id?: unknown;
+  status?: unknown;
+  claimed_at?: unknown;
+};
+
+async function readResponseBody(response: Response) {
+  try {
+    return await response.text();
+  } catch {
+    return "";
   }
-  if (claim === "error") {
-    throw new Error("Unable to check Stripe webhook idempotency.");
-  }
-  return claim;
 }
 
-export async function recordStripeWebhookEvent(event: Stripe.Event) {
-  const response = await adminSupabaseFetch("stripe_webhook_events?on_conflict=event_id", {
+function parseJsonBody(body: string) {
+  if (!body.trim()) return [];
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function webhookEventFilter(eventId: string) {
+  return `stripe_webhook_events?event_id=eq.${encodeURIComponent(eventId)}`;
+}
+
+function missingTableClaim(event: Stripe.Event): StripeWebhookClaimResult {
+  logServerWarn("stripe.webhook.idempotency_table_missing", {
+    eventId: event.id,
+    required: stripeWebhookRequiresIdempotency(),
+  });
+  return "unavailable";
+}
+
+async function insertWebhookEvent(payload: Record<string, string | null>) {
+  return adminSupabaseFetch("stripe_webhook_events?on_conflict=event_id", {
     method: "POST",
-    headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+    headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+    body: JSON.stringify(payload),
+  });
+}
+
+async function claimLegacyStripeWebhookEvent(event: Stripe.Event): Promise<StripeWebhookClaimResult> {
+  const claimedAt = new Date().toISOString();
+  const insert = await insertWebhookEvent({
+    event_id: event.id,
+    event_type: event.type,
+    processed_at: claimedAt,
+  });
+  const body = await readResponseBody(insert);
+  if (isMissingStripeWebhookEventsTable(insert.status)) {
+    return missingTableClaim(event);
+  }
+  const interpreted = interpretStripeWebhookInsert(insert.status, parseJsonBody(body));
+  if (interpreted === "claimed") return "fresh";
+  if (interpreted === "unavailable") return missingTableClaim(event);
+  if (interpreted === "conflict") return "duplicate";
+  throw new Error("Unable to claim Stripe webhook event.");
+}
+
+async function readExistingWebhookEvent(eventId: string) {
+  const full = await adminSupabaseFetch(
+    `${webhookEventFilter(eventId)}&select=event_id,status,claimed_at,processed_at&limit=1`,
+  );
+  const fullBody = await readResponseBody(full);
+  if (isMissingStripeWebhookEventsTable(full.status)) {
+    return { unavailable: true as const, row: null };
+  }
+  if (!full.ok && isMissingStripeWebhookColumn(full.status, fullBody)) {
+    const legacy = await adminSupabaseFetch(
+      `${webhookEventFilter(eventId)}&select=event_id&limit=1`,
+    );
+    const legacyBody = await readResponseBody(legacy);
+    if (isMissingStripeWebhookEventsTable(legacy.status)) {
+      return { unavailable: true as const, row: null };
+    }
+    if (!legacy.ok) {
+      throw new Error("Unable to read Stripe webhook idempotency state.");
+    }
+    const rows = parseJsonBody(legacyBody);
+    const row = Array.isArray(rows) ? rows[0] ?? null : null;
+    return { unavailable: false as const, row };
+  }
+  if (!full.ok) {
+    throw new Error("Unable to read Stripe webhook idempotency state.");
+  }
+  const rows = parseJsonBody(fullBody);
+  const row = Array.isArray(rows) ? rows[0] ?? null : null;
+  return { unavailable: false as const, row };
+}
+
+async function reclaimWebhookEvent(
+  event: Stripe.Event,
+  filter: string,
+): Promise<StripeWebhookClaimResult> {
+  const now = new Date().toISOString();
+  const response = await adminSupabaseFetch(`${webhookEventFilter(event.id)}&${filter}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
     body: JSON.stringify({
-      event_id: event.id,
+      status: "processing",
+      claimed_at: now,
+      updated_at: now,
       event_type: event.type,
-      processed_at: new Date().toISOString(),
     }),
   });
-  if (response.status === 404 || response.status === 406) return;
-  if (!response.ok) {
-    logServerError("stripe.webhook.idempotency_record_failed", new Error("record failed"), {
-      eventId: event.id,
-    });
+  const body = await readResponseBody(response);
+  if (isMissingStripeWebhookEventsTable(response.status)) {
+    return missingTableClaim(event);
   }
+  if (!response.ok) {
+    throw new Error("Unable to reclaim Stripe webhook event.");
+  }
+  const rows = parseJsonBody(body);
+  if (Array.isArray(rows) && rows[0] && typeof rows[0] === "object" && (rows[0] as StripeWebhookEventRow).event_id) {
+    return "fresh";
+  }
+
+  const existing = await readExistingWebhookEvent(event.id);
+  if (existing.unavailable) return missingTableClaim(event);
+  const decision = interpretExistingStripeWebhookEvent(existing.row);
+  if (decision === "duplicate") return "duplicate";
+  if (decision === "in_progress" || decision === "retry") return "in_progress";
+  throw new Error("Unable to reclaim Stripe webhook event.");
+}
+
+async function resolveExistingWebhookClaim(
+  event: Stripe.Event,
+  attempt: number,
+): Promise<StripeWebhookClaimResult> {
+  const existing = await readExistingWebhookEvent(event.id);
+  if (existing.unavailable) return missingTableClaim(event);
+  if (!existing.row) {
+    // The conflicting row disappeared between insert and lookup; try once more.
+    if (attempt >= 1) {
+      throw new Error("Unable to claim Stripe webhook event.");
+    }
+    return claimStripeWebhookEvent(event, attempt + 1);
+  }
+
+  const decision = interpretExistingStripeWebhookEvent(existing.row);
+  if (decision === "duplicate") return "duplicate";
+  if (decision === "in_progress") return "in_progress";
+  if (decision === "error") {
+    throw new Error("Unable to read Stripe webhook idempotency state.");
+  }
+
+  const status = (existing.row as StripeWebhookEventRow).status;
+  if (status === "failed") {
+    return reclaimWebhookEvent(event, "status=eq.failed");
+  }
+
+  const cutoff = new Date(Date.now() - STRIPE_WEBHOOK_PROCESSING_STALE_MS).toISOString();
+  return reclaimWebhookEvent(
+    event,
+    `status=eq.processing&claimed_at=lt.${encodeURIComponent(cutoff)}`,
+  );
+}
+
+export async function claimStripeWebhookEvent(
+  event: Stripe.Event,
+  attempt = 0,
+): Promise<StripeWebhookClaimResult> {
+  const now = new Date().toISOString();
+  const insert = await insertWebhookEvent({
+    event_id: event.id,
+    event_type: event.type,
+    status: "processing",
+    claimed_at: now,
+    updated_at: now,
+  });
+  const body = await readResponseBody(insert);
+  if (isMissingStripeWebhookEventsTable(insert.status)) {
+    return missingTableClaim(event);
+  }
+  if (!insert.ok && isMissingStripeWebhookColumn(insert.status, body)) {
+    return claimLegacyStripeWebhookEvent(event);
+  }
+
+  const interpreted = interpretStripeWebhookInsert(insert.status, parseJsonBody(body));
+  if (interpreted === "claimed") return "fresh";
+  if (interpreted === "unavailable") return missingTableClaim(event);
+  if (interpreted === "conflict") return resolveExistingWebhookClaim(event, attempt);
+  throw new Error("Unable to claim Stripe webhook event.");
+}
+
+async function updateWebhookEventState(
+  event: Stripe.Event,
+  status: "processed" | "failed",
+) {
+  const now = new Date().toISOString();
+  const payload = status === "processed"
+    ? { status, processed_at: now, updated_at: now }
+    : { status, updated_at: now };
+  const response = await adminSupabaseFetch(webhookEventFilter(event.id), {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify(payload),
+  });
+  const body = await readResponseBody(response);
+  if (isMissingStripeWebhookEventsTable(response.status)) return;
+  if (!response.ok && isMissingStripeWebhookColumn(response.status, body)) {
+    if (status === "processed") {
+      const legacy = await adminSupabaseFetch(webhookEventFilter(event.id), {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ processed_at: now }),
+      });
+      if (legacy.ok || isMissingStripeWebhookEventsTable(legacy.status)) return;
+      logServerError(
+        "stripe.webhook.idempotency_state_update_failed",
+        new Error(`legacy processed update failed with HTTP ${legacy.status}`),
+        { eventId: event.id, status, httpStatus: legacy.status },
+      );
+      return;
+    }
+
+    const deleted = await adminSupabaseFetch(webhookEventFilter(event.id), {
+      method: "DELETE",
+      headers: { Prefer: "return=minimal" },
+    });
+    if (deleted.ok || isMissingStripeWebhookEventsTable(deleted.status)) return;
+    logServerError(
+      "stripe.webhook.idempotency_state_update_failed",
+      new Error(`legacy failed cleanup failed with HTTP ${deleted.status}`),
+      { eventId: event.id, status, httpStatus: deleted.status },
+    );
+    return;
+  }
+  if (!response.ok) {
+    logServerError(
+      "stripe.webhook.idempotency_state_update_failed",
+      new Error(`state update failed with HTTP ${response.status}`),
+      { eventId: event.id, status, httpStatus: response.status },
+    );
+  }
+}
+
+export async function markStripeWebhookEventProcessed(event: Stripe.Event) {
+  await updateWebhookEventState(event, "processed");
+}
+
+export async function markStripeWebhookEventFailed(event: Stripe.Event) {
+  await updateWebhookEventState(event, "failed");
 }
 
 export async function syncOwnedCheckoutSession(options: {

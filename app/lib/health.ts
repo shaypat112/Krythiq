@@ -1,3 +1,5 @@
+import { stripeWebhookRequiresIdempotency } from "./stripe-webhook.ts";
+
 export type HealthCheckState = "ok" | "missing" | "mismatch";
 
 export type HealthReport = {
@@ -12,6 +14,7 @@ export type HealthReport = {
     stripe: {
       keys: HealthCheckState;
       webhook: HealthCheckState;
+      idempotency: "required" | "optional";
       mode: "test" | "live" | null;
       prices: {
         pro: boolean;
@@ -112,6 +115,9 @@ export function buildHealthReport(
     stripe: {
       keys: stripe.state,
       webhook: webhookConfigured ? "ok" : "missing",
+      idempotency: stripeWebhookRequiresIdempotency(env)
+        ? "required"
+        : "optional",
       mode: stripe.mode,
       prices,
     },
