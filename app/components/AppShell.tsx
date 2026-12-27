@@ -9,6 +9,11 @@ import { signInRedirect } from "@/app/lib/cli-session";
 import { createClient } from "@/app/lib/supabase";
 import { buildAuthHeaders } from "@/app/lib/http";
 import { isMobileWorkspacePath } from "@/app/lib/mobile-workspace";
+import {
+  isLandingPath,
+  isMarketingPath,
+  isPublicAppPath,
+} from "@/app/lib/public-routes";
 import { TeamSwitcher } from "./TeamSwitcher";
 import { Button } from "@/components/ui/button";
 import {
@@ -220,12 +225,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const unreadCount = notifications.filter((item) => !item.read_at).length;
-  const isLandingRoute = pathname === "/" || pathname?.startsWith("/landing-page");
-  const isMarketingRoute =
-    isLandingRoute ||
-    pathname?.startsWith("/auth");
-  const isPublicRoute =
-    isMarketingRoute || pathname === "/cli/connect" || pathname?.startsWith("/documentation") || pathname === "/privacy" || pathname === "/terms";
+  const isLandingRoute = isLandingPath(pathname);
+  const isMarketingRoute = isMarketingPath(pathname);
+  const isPublicRoute = isPublicAppPath(pathname);
 
   const getNotificationLabel = (item: (typeof notifications)[number]) => {
     const repoName = item.data?.["repo_name"];
