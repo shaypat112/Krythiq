@@ -24,6 +24,10 @@ test("cloud tokens, labels, pairing codes, and commands stay strictly validated"
   assert.deepEqual(parseCloudCommand("scan acme/widget"), { command: "scan", repository: "acme/widget" });
   assert.equal(parseCloudCommand("rm -rf /"), null);
   assert.equal(parseCloudCommand("status extra"), null);
+  assert.equal(parseCloudCommand("scan"), null);
+  assert.deepEqual(parseCloudCommand("SCAN acme/widget"), { command: "scan", repository: "acme/widget" });
+  assert.equal(normalizePairingCode("ab2c de3f"), "AB2C-DE3F");
+  assert.equal(normalizePairingCode("IIII-0000"), null);
   assert.match(cloudExportCommand(token), /KRYTHIQ_TOKEN/);
   assert.match(cloudStatusCurl("https://www.krythiq.dev"), /\/api\/cloud\/connect/);
   assert.match(cloudExecCurl("https://www.krythiq.dev", "tokens"), /\/api\/terminal\/exec/);

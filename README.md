@@ -239,6 +239,11 @@ Stripe prices and webhook are configured.
 | `npm start` | Run the production build |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | Check TypeScript without emitting files |
+| `npm run format:check` | Check formatting for gated source, tests, and workflows |
+| `npm run test:unit` | Run unit and integration tests |
+| `npm run test:coverage` | Run unit tests and enforce coverage thresholds |
+| `npm run test:e2e` | Run Playwright browser smoke tests |
+| `GET /api/health` | Readiness and configuration diagnostics without secrets |
 | `npm run install:backend` | Install and build the CLI package |
 | `npm run build:backend` | Build the existing CLI installation |
 
@@ -342,7 +347,9 @@ Before opening a change, run:
 ```bash
 npm run lint
 npm run typecheck
+npm run test:unit
 npm run build
+npm run test:e2e
 ```
 
 
