@@ -29,6 +29,7 @@ const billingClient = await readFile(new URL("../billing/BillingClient.tsx", imp
 const buyTokensClient = await readFile(new URL("../buy-tokens/BuyTokensClient.tsx", import.meta.url), "utf8");
 const settingsBilling = await readFile(new URL("../settings/profile/billing.tsx", import.meta.url), "utf8");
 const appShell = await readFile(new URL("../components/AppShell.tsx", import.meta.url), "utf8");
+const mobileWorkspace = await readFile(new URL("./mobile-workspace.ts", import.meta.url), "utf8");
 
 const priceConfig = {
   pricePro: "price_pro_month",
@@ -371,6 +372,7 @@ test("billing UI covers return states, unconfigured env, and mobile checkout", (
   assert.match(buyTokensClient, /\/api\/tokens\/sync/);
   assert.match(settingsBilling, /Payment method needs attention/);
   assert.doesNotMatch(settingsBilling, /Stripe test payment/);
-  assert.match(appShell, /pathname !== "\/billing"/);
-  assert.match(appShell, /pathname !== "\/buy-tokens"/);
+  assert.match(appShell, /isMobileWorkspacePath/);
+  assert.match(mobileWorkspace, /"\/billing"/);
+  assert.match(mobileWorkspace, /"\/buy-tokens"/);
 });
