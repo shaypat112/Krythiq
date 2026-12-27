@@ -7,6 +7,7 @@ import ora from "ora";
 import { glob } from "glob";
 
 import { summarizeFindings as mistralSummarizeFindings } from "../lib/mistral";
+import { builtinRulePack, redactBuiltinSnippet } from "../lib/builtin-rules.js";
 import { renderReport, exceedsThreshold, SEVERITY_SCORE, type Finding, type Severity, type ReportFormat } from "../lib/scan-report.js";
 import { writeReport } from "../utils/report-file.js";
 import { loadConfig } from "../config.js";
@@ -29,6 +30,7 @@ interface ScanOptions {
   overwrite?: boolean;
   semgrep?: boolean;
   audit?: boolean;
+  builtinRules?: boolean;
 }
 
 interface PatternCheck {
@@ -118,6 +120,7 @@ export async function scanCommand(
     ...options,
     aiModel,
     extraPatterns: rules.patterns,
+    applyBuiltinRules: options.builtinRules !== false,
   });
   const engineResult = await runSecurityEngines(resolved, options, ignore);
   for (const warning of engineResult.warnings) console.error(chalk.yellow(warning));
@@ -179,12 +182,13 @@ async function discoverFiles(root: string, ignore: string[]) {
 async function scanFiles(
   root: string,
   files: string[],
-  options: ScanOptions & { extraPatterns?: PatternCheck[] }
+  options: ScanOptions & { extraPatterns?: PatternCheck[]; applyBuiltinRules?: boolean }
 ) {
   const spinner = ora("Scanning").start();
 
   const findings: Finding[] = [];
   const checks = options.extraPatterns ?? [];
+  const builtinRules = options.applyBuiltinRules === false ? [] : builtinRulePack.rules;
 
   let index = 0;
   let skipped = 0;
@@ -210,6 +214,29 @@ async function scanFiles(
     }
 
     const lines = content.split("\n");
+    const relativeFile = path.relative(process.cwd(), file);
+
+    for (const rule of builtinRules) {
+      const matches = content.matchAll(rule.pattern);
+
+      for (const match of matches) {
+        const line = content.slice(0, match.index ?? 0).split("\n").length;
+        const sourceLine = lines[line - 1]?.trim() ?? "";
+        if (rule.validator && !rule.validator(match, sourceLine)) continue;
+
+        findings.push({
+          file: relativeFile,
+          line,
+          severity: rule.severity,
+          score: rule.score,
+          type: rule.id,
+          message: rule.message,
+          snippet: redactBuiltinSnippet(rule.category, sourceLine),
+          suggestion: rule.suggestion,
+          source: "builtin-rules",
+        });
+      }
+    }
 
     for (const check of checks) {
       const matches = content.matchAll(check.pattern);
@@ -218,7 +245,7 @@ async function scanFiles(
         const line = content.slice(0, match.index).split("\n").length;
 
         findings.push({
-          file: path.relative(process.cwd(), file),
+          file: relativeFile,
           line,
           severity: check.severity,
           score: SEVERITY_SCORE[check.severity],
@@ -251,7 +278,7 @@ async function runSemgrep(root: string, ignore: string[]): Promise<{ findings: F
   } catch (error) {
     const output = typeof error === "object" && error && "stdout" in error ? String((error as { stdout?: unknown }).stdout ?? "") : "";
     if (output) return parseSemgrep(output, root);
-    return { findings: [], warnings: ["Semgrep is unavailable; install Semgrep or provide .krythiq/rules.json for code-rule scanning."] };
+    return { findings: [], warnings: ["Semgrep is unavailable; built-in Krythiq rules still ran. Install Semgrep for extra coverage."] };
   }
 }
 

@@ -58,6 +58,7 @@ export async function runCli() {
     .option("--rules <path>", "path to custom rules JSON (default: .krythiq/rules.json)")
     .option("--output <path>", "save the selected report format to a local file")
     .option("--overwrite", "replace an existing --output file")
+    .option("--no-builtin-rules", "skip the built-in Krythiq rule pack")
     .option("--no-semgrep", "skip the Semgrep engine")
     .option("--no-audit", "skip the npm audit engine")
     .option("--save", "save this free static scan to Krythiq.dev Recent Scans")

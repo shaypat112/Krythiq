@@ -51,6 +51,8 @@ test("scan save and token commands are registered", () => {
   const scanHelp = run(["scan", "--help"]);
   assert.equal(scanHelp.status, 0, scanHelp.stderr);
   assert.match(scanHelp.stdout, /--save/);
+  assert.match(scanHelp.stdout, /--no-builtin-rules/);
+  assert.match(scanHelp.stdout, /built-in Krythiq rule pack/);
   const tokenHelp = run(["token", "--help"]);
   assert.equal(tokenHelp.status, 0, tokenHelp.stderr);
   assert.match(tokenHelp.stdout, /show the Token balance/);
@@ -234,4 +236,100 @@ test("Semgrep receives configured exclusions and normalizes its severity", { ski
   const [finding] = JSON.parse(result.stdout).findings;
   assert.equal(finding.severity, "high");
   assert.equal(finding.file, "sample.js");
+});
+
+async function builtinFixture(contents = "const value = eval(userInput);\n") {
+  const root = await mkdtemp(path.join(tmpdir(), "krythiq-builtin-"));
+  await writeFile(path.join(root, "sample.js"), contents);
+  return root;
+}
+
+test("built-in rules report findings when Semgrep and npm audit are disabled", async () => {
+  const root = await builtinFixture();
+  const result = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  const findings = JSON.parse(result.stdout).findings;
+  const evalFinding = findings.find((finding) => finding.type === "EVAL");
+  assert.ok(evalFinding, "expected a built-in EVAL finding");
+  assert.equal(evalFinding.source, "builtin-rules");
+  assert.equal(evalFinding.severity, "high");
+  assert.equal(evalFinding.file, "sample.js");
+  assert.match(evalFinding.message, /eval\(\)/);
+});
+
+test("--no-builtin-rules skips the bundled pack", async () => {
+  const root = await builtinFixture();
+  const result = run(["scan", ".", ...localOnly, "--no-builtin-rules", "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).findings, []);
+});
+
+test("built-in findings appear in text, JSON, and SARIF output and fail CI at the matching threshold", async () => {
+  const root = await builtinFixture();
+  const json = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(json.status, 0, json.stderr);
+  const jsonFinding = JSON.parse(json.stdout).findings.find((finding) => finding.type === "EVAL");
+  assert.equal(jsonFinding.source, "builtin-rules");
+
+  const text = run(["scan", ".", ...localOnly, "--format", "text"], root);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /EVAL/);
+  assert.match(text.stdout, /eval\(\) detected/);
+
+  const sarif = run(["scan", ".", ...localOnly, "--format", "sarif"], root);
+  assert.equal(sarif.status, 0, sarif.stderr);
+  const sarifBody = JSON.parse(sarif.stdout);
+  assert.equal(sarifBody.version, "2.1.0");
+  assert.ok(sarifBody.runs[0].results.some((result) => result.ruleId === "EVAL"));
+
+  const ciHigh = run(["scan", ".", ...localOnly, "--ci", "--fail-on", "high", "--format", "json"], root);
+  assert.equal(ciHigh.status, 1, ciHigh.stderr);
+  const ciCritical = run(["scan", ".", ...localOnly, "--ci", "--fail-on", "critical", "--format", "json"], root);
+  assert.equal(ciCritical.status, 0, ciCritical.stderr);
+});
+
+test("saved built-in findings convert through the report command", async () => {
+  const root = await builtinFixture();
+  const scan = run(["scan", ".", ...localOnly, "--format", "json", "--output", "scan.json"], root);
+  assert.equal(scan.status, 0, scan.stderr);
+  const report = run(["report", "scan.json", "--format", "sarif"], root);
+  assert.equal(report.status, 0, report.stderr);
+  assert.ok(JSON.parse(report.stdout).runs[0].results.some((result) => result.ruleId === "EVAL"));
+});
+
+test("built-in rules skip comments and placeholder secrets", async () => {
+  const commented = await builtinFixture("// eval(userInput);\n");
+  const commentedScan = run(["scan", ".", ...localOnly, "--format", "json"], commented);
+  assert.equal(commentedScan.status, 0, commentedScan.stderr);
+  assert.equal(JSON.parse(commentedScan.stdout).findings.some((finding) => finding.type === "EVAL"), false);
+
+  const placeholder = await builtinFixture("const api_key = 'placeholder';\n");
+  const placeholderScan = run(["scan", ".", ...localOnly, "--format", "json"], placeholder);
+  assert.equal(placeholderScan.status, 0, placeholderScan.stderr);
+  assert.equal(JSON.parse(placeholderScan.stdout).findings.some((finding) => finding.type === "HARDCODED_SECRET"), false);
+
+  const secret = await builtinFixture("const api_key = 'real-secret-value';\n");
+  const secretScan = run(["scan", ".", ...localOnly, "--format", "json"], secret);
+  assert.equal(secretScan.status, 0, secretScan.stderr);
+  const secretFinding = JSON.parse(secretScan.stdout).findings.find((finding) => finding.type === "HARDCODED_SECRET");
+  assert.ok(secretFinding);
+  assert.equal(secretFinding.source, "builtin-rules");
+  assert.equal(secretFinding.snippet, "[redacted]");
+});
+
+test("custom rules still run alongside the built-in pack", async () => {
+  const root = await scanFixture();
+  await writeFile(path.join(root, "eval.js"), "eval(userInput);\n");
+  const result = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  const findings = JSON.parse(result.stdout).findings;
+  assert.ok(findings.some((finding) => finding.type === "CUSTOM_CALL" && finding.source === "rules"));
+  assert.ok(findings.some((finding) => finding.type === "EVAL" && finding.source === "builtin-rules"));
+});
+
+test("CLI bundled rules stay in sync with the web scanner ruleset", async () => {
+  const webRules = JSON.parse(await readFile(new URL("../../app/lib/scanner/rules/security-rules.json", import.meta.url), "utf8"));
+  const cliRules = JSON.parse(await readFile(new URL("../src/rules/security-rules.json", import.meta.url), "utf8"));
+  assert.equal(cliRules.rules.length, 43);
+  assert.deepEqual(cliRules, webRules);
 });

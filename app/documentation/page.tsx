@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DocumentationCodeBlock } from "./documentation-code-block";
 
 const features = [
-  { title: "Composable security scans", description: "Combines custom regular-expression rules, Semgrep when installed, and npm audit when a package lock is present." },
+  { title: "Composable security scans", description: "Combines the built-in Krythiq rule pack, custom regular-expression rules, Semgrep when installed, and npm audit when a package lock is present." },
   { title: "Terminal trace explanations", description: "Wraps a trusted shell command and can send recognized stack traces from stderr to Anthropic using your credential." },
   { title: "CI-oriented output", description: "Produces text, JSON, Markdown, or SARIF and can fail CI at a validated severity threshold." },
 ];
@@ -30,6 +30,6 @@ export default function MainDocsPage() {
     <section aria-label="CLI capabilities" className="rounded-2xl bg-card p-6 sm:p-8">
       <dl className="space-y-8">{features.map(({ title, description }) => <div key={title} className="grid gap-2 sm:grid-cols-[13rem_1fr] sm:gap-6"><dt className="font-medium">{title}</dt><dd className="max-w-[60ch] text-sm leading-6 text-muted-foreground">{description}</dd></div>)}</dl>
     </section>
-    <section className="space-y-3"><h2 className="text-lg font-semibold">Scope</h2><p className="max-w-[65ch] text-sm leading-7 text-muted-foreground">The CLI does not implement auto-fixing, watch mode, git blame, AI-code detection, architecture scoring, an HTTP API, or an HTML report. Semgrep is optional and the package includes no built-in pattern-rule set.</p></section>
+    <section className="space-y-3"><h2 className="text-lg font-semibold">Scope</h2><p className="max-w-[65ch] text-sm leading-7 text-muted-foreground">The CLI does not implement auto-fixing, watch mode, git blame, AI-code detection, architecture scoring, an HTTP API, or an HTML report. Semgrep is optional. The package includes the same built-in pattern-rule set as the web scanner, and `--no-builtin-rules` turns that pack off.</p></section>
   </div>;
 }
