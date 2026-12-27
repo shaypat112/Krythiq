@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { SettingsProvider, useSettings } from "./profile/context";
-import { glassCardClass, glassControlClass } from "../lib/glass-surface";
+import { glassControlClass } from "../lib/glass-surface";
 
 const NAV_SECTIONS = [
   { id: "account", label: "Account", icon: User },
@@ -41,10 +41,7 @@ function Sidebar({ active }: { active: SectionId }) {
   const glass = active === "billing";
 
   return (
-    <aside className={cn(
-      "section-sidebar clear-navigation sticky top-24 hidden w-56 shrink-0 flex-col sm:flex",
-      glass && glassCardClass,
-    )}>
+    <aside className="section-sidebar clear-navigation sticky top-24 hidden w-56 shrink-0 flex-col bg-transparent sm:flex">
       <div className="px-3 pb-4"><p className="text-sm font-semibold">Settings</p><p className="mt-1 text-xs text-muted-foreground">Your account and workspace</p></div>
       <nav aria-label="Settings sections" className="flex-1 overflow-y-auto py-1">
         {sections.map(({ id, label, icon: Icon }) => (
@@ -108,10 +105,7 @@ function MobileSettingsNav({ active }: { active: SectionId }) {
   const glass = active === "billing";
 
   return (
-    <div className={cn(
-      "clear-navigation p-3 sm:hidden",
-      glass ? glassCardClass : "rounded-xl border border-border",
-    )}>
+    <div className="clear-navigation bg-transparent p-3 sm:hidden">
       <nav className="flex gap-2 overflow-x-auto pb-2" aria-label="Settings sections">
         {sections.map(({ id, label, icon: Icon }) => (
           <Link

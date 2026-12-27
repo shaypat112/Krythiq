@@ -8,7 +8,7 @@ export default function DocsLayout({
 }) {
   return (
     <div className="min-h-screen bg-transparent text-foreground md:flex">
-      <aside className="section-sidebar clear-navigation sticky top-24 hidden max-h-[calc(100svh-8rem)] w-64 shrink-0 overflow-y-auto md:block">
+      <aside className="section-sidebar clear-navigation sticky top-24 hidden max-h-[calc(100svh-8rem)] w-64 shrink-0 overflow-y-auto bg-transparent md:block">
         <div className="space-y-8 p-6">
           <Link href="/" className="flex items-center gap-2 text-sm font-semibold tracking-tight">
             <BrandLogo className="h-8 w-8 rounded-xl" priority />
@@ -166,7 +166,7 @@ export default function DocsLayout({
         </div>
       </aside>
 
-      <details className="clear-navigation mb-6 rounded-xl border border-border p-4 md:hidden">
+      <details className="clear-navigation mb-6 bg-transparent p-4 md:hidden">
         <summary className="cursor-pointer text-sm font-medium">Documentation sections</summary>
         <nav aria-label="Documentation sections" className="mt-3 grid grid-cols-2 gap-2">
           {[
