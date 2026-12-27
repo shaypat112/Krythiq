@@ -20,17 +20,29 @@ test("profile dropdown keeps account settings and sign out, without GitHub or Bi
   assert.match(appShell, /href="\/settings\?section=account"/);
 });
 
-test("billing settings reuse one glass surface for the sidebar and cards", () => {
+test("billing settings reuse one glass surface for the cards", () => {
   assert.match(glass, /bg-\[#0f1117\]\/55/);
   assert.match(glass, /backdrop-blur-md/);
   assert.match(glass, /border-white\/\[0\.08\]/);
   assert.match(glass, /bg-white\/\[0\.06\]/);
   assert.match(layout, /settings-glass/);
-  assert.match(layout, /glassCardClass/);
   assert.match(billing, /glassCardClass/);
   assert.match(billing, /glassControlClass/);
   assert.match(usageTable, /glassControlClass/);
   assert.match(usageTable, /bg-transparent/);
   assert.match(css, /rgba\(15, 17, 23, 0\.55\)/);
   assert.match(css, /backdrop-filter: blur\(12px\)/);
+});
+
+test("settings, docs, and workspace sidebars stay fully transparent", async () => {
+  const docs = await readFile(new URL("../documentation/layout.tsx", import.meta.url), "utf8");
+  const scan = await readFile(new URL("../scan/layout.tsx", import.meta.url), "utf8");
+  assert.match(css, /\.section-sidebar \{[\s\S]*?background-color: transparent;/);
+  assert.match(css, /\.clear-navigation \{[\s\S]*?background-color: transparent;/);
+  assert.match(css, /\.settings-glass \.section-sidebar \{[\s\S]*?background-color: transparent;/);
+  assert.match(layout, /section-sidebar clear-navigation[\s\S]*bg-transparent/);
+  assert.match(docs, /section-sidebar clear-navigation[\s\S]*bg-transparent/);
+  assert.match(scan, /section-sidebar[\s\S]*bg-transparent/);
+  assert.doesNotMatch(layout, /glassCardClass/);
+  assert.doesNotMatch(scan, /backdrop-blur/);
 });

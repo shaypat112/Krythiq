@@ -389,23 +389,28 @@ html[data-ambient-disabled] .ambient-background { display: none; }
 }
 .section-sidebar {
     border-radius: 1rem;
-    background: var(--sidebar);
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
     padding: 1rem .75rem;
-    border: 1px solid var(--sidebar-border);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    border: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
 }
-/* Scope the opaque workspace palette to Settings and documentation navigation. */
+/* Keep navigation color tokens, but leave the sidebar containers fully clear. */
 .clear-navigation {
     --sidebar: #11131a;
     --sidebar-accent: #232735;
     --card: #161922;
     --muted: #202430;
     --muted-foreground: #b4b9c6;
-    background-color: var(--sidebar);
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    box-shadow: none;
 }
 
 .settings-surfaces {
@@ -454,8 +459,6 @@ html[data-ambient-disabled] .ambient-background { display: none; }
     --border: rgba(255, 255, 255, 0.08);
 }
 
-.settings-glass .clear-navigation,
-.settings-glass .section-sidebar,
 .settings-glass .glass-card,
 .settings-glass [data-slot="card"] {
     background: rgba(15, 17, 23, 0.55);
@@ -464,6 +467,17 @@ html[data-ambient-disabled] .ambient-background { display: none; }
     backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 16px;
+    box-shadow: none;
+}
+
+.settings-glass .clear-navigation,
+.settings-glass .section-sidebar {
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: none;
     box-shadow: none;
 }
 
