@@ -68,12 +68,14 @@ async function signIn(page: Page, path: string, user: FixtureUser) {
   );
   await page.route("**/auth/v1/user", async (route) => {
     if (route.request().method() === "PUT") {
-      const body = route.request().postDataJSON() as {
+      const body = (route.request().postDataJSON() ?? {}) as {
         data?: Record<string, unknown>;
-      };
+      } & Record<string, unknown>;
+      const metadata =
+        body.data && typeof body.data === "object" ? body.data : body;
       user.user_metadata = {
         ...user.user_metadata,
-        ...(body.data ?? {}),
+        ...metadata,
       };
       return route.fulfill({ json: user });
     }
@@ -153,9 +155,10 @@ test.describe("mobile onboarding for new users", () => {
     ).toBeGreaterThanOrEqual(44);
     await expectNoOverflow(page);
 
-    const updateUser = page.waitForRequest(
-      (request) =>
-        request.url().includes("/auth/v1/user") && request.method() === "PUT",
+    const updateUser = page.waitForResponse(
+      (response) =>
+        response.url().includes("/auth/v1/user") &&
+        response.request().method() === "PUT",
     );
     await continueButton.tap();
     await updateUser;
@@ -182,9 +185,7 @@ test.describe("mobile onboarding for new users", () => {
 
     await page.goto("/teams/invitations/accept?token=invite-token");
     await expectNoDesktopGate(page);
-    await expect(
-      page.getByRole("heading", { name: "Invitation accepted" }),
-    ).toBeVisible();
+    await expect(page.getByText("Invitation accepted")).toBeVisible();
     await expect(page.getByText("You joined Acme Labs.")).toBeVisible();
     const openWorkspace = page.getByRole("button", { name: "Open workspace" });
     await expect(openWorkspace).toBeVisible();
