@@ -28,6 +28,14 @@ export const cloudTokenPrefix = (token: string) => token.slice(0, 16);
 
 const PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const SETTINGS_WRITE_ATTEMPTS = 8;
+const CLOUD_STORE_TIMEOUT_MS = 15_000;
+
+function cloudAdminFetch(path: string, init: RequestInit = {}) {
+  return adminSupabaseFetch(path, {
+    ...init,
+    signal: init.signal ?? AbortSignal.timeout(CLOUD_STORE_TIMEOUT_MS),
+  });
+}
 
 export function createPairingCode() {
   const bytes = randomBytes(8);
@@ -107,7 +115,7 @@ export function getCloudTerminalStorageMode(): CloudTerminalStorageMode {
 }
 
 async function readTable(path: string) {
-  const response = await adminSupabaseFetch(path, { cache: "no-store" });
+  const response = await cloudAdminFetch(path, { cache: "no-store" });
   const body = await response.text();
   if (!response.ok && tableMissing(response.status, body)) {
     noteCloudTerminalStorage(true);
@@ -119,7 +127,7 @@ async function readTable(path: string) {
 }
 
 async function writeTable(path: string, init: RequestInit) {
-  const response = await adminSupabaseFetch(path, init);
+  const response = await cloudAdminFetch(path, init);
   const body = await response.text();
   if (!response.ok && tableMissing(response.status, body)) {
     noteCloudTerminalStorage(true);
@@ -130,7 +138,7 @@ async function writeTable(path: string, init: RequestInit) {
   return { missing: false as const, rows: body ? JSON.parse(body) : [] };
 }
 
-async function withUserSettingsLock<T>(userId: string, run: () => Promise<T>): Promise<T> {
+export async function withUserSettingsLock<T>(userId: string, run: () => Promise<T>): Promise<T> {
   const previous = userSettingsLocks.get(userId) ?? Promise.resolve();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -148,7 +156,7 @@ async function withUserSettingsLock<T>(userId: string, run: () => Promise<T>): P
 }
 
 async function loadSettingsSnapshot(userId: string): Promise<SettingsSnapshot> {
-  const response = await adminSupabaseFetch(
+  const response = await cloudAdminFetch(
     `user_settings?user_id=eq.${encodeURIComponent(userId)}&select=data,updated_at&limit=1`,
     { cache: "no-store" },
   );
@@ -177,7 +185,7 @@ function isWriteConflict(status: number, body: string) {
 async function casSaveSettingsBlob(userId: string, data: SettingsBlob, snapshot: SettingsSnapshot) {
   const updatedAt = nextUpdatedAt(snapshot.updatedAt);
   if (!snapshot.exists) {
-    const response = await adminSupabaseFetch("user_settings", {
+    const response = await cloudAdminFetch("user_settings", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({ user_id: userId, data, updated_at: updatedAt }),
@@ -191,7 +199,7 @@ async function casSaveSettingsBlob(userId: string, data: SettingsBlob, snapshot:
   const updatedFilter = snapshot.updatedAt
     ? `updated_at=eq.${encodeURIComponent(snapshot.updatedAt)}`
     : "updated_at=is.null";
-  const response = await adminSupabaseFetch(
+  const response = await cloudAdminFetch(
     `user_settings?user_id=eq.${encodeURIComponent(userId)}&${updatedFilter}`,
     {
       method: "PATCH",
@@ -297,7 +305,7 @@ export async function authenticateCloudToken(token: string) {
   let row = table.missing ? null : (table.rows as TokenRow[])[0] ?? null;
   if (table.missing) {
     const contains = encodeURIComponent(JSON.stringify({ [CLOUD_SETTINGS_TOKENS_KEY]: [{ token_hash: tokenHash }] }));
-    const response = await adminSupabaseFetch(`user_settings?select=user_id,data&data=cs.${contains}&limit=1`, { cache: "no-store" });
+    const response = await cloudAdminFetch(`user_settings?select=user_id,data&data=cs.${contains}&limit=1`, { cache: "no-store" });
     if (!response.ok) throw new Error("Cloud token storage is unavailable.");
     const rows = await response.json() as Array<{ user_id: string; data?: SettingsBlob }>;
     const match = settingsTokens(rows[0]?.data ?? {}).find((item) => hashesEqual(item.token_hash, tokenHash) && !item.revoked_at);
@@ -306,7 +314,7 @@ export async function authenticateCloudToken(token: string) {
   if (!row) return null;
   const lastUsedAt = new Date().toISOString();
   if (!table.missing) {
-    await adminSupabaseFetch(`cloud_terminal_tokens?id=eq.${encodeURIComponent(row.id)}`, {
+    await cloudAdminFetch(`cloud_terminal_tokens?id=eq.${encodeURIComponent(row.id)}`, {
       method: "PATCH",
       headers: { Prefer: "return=minimal" },
       body: JSON.stringify({ last_used_at: lastUsedAt }),
@@ -356,7 +364,7 @@ export async function consumeCloudPairing(userId: string, code: string) {
   if (!pairing || pairing.consumed_at || Date.parse(pairing.expires_at) <= now || !hashesEqual(pairing.code_hash, codeHash)) return null;
   const consumedAt = new Date().toISOString();
   if (!table.missing) {
-    await adminSupabaseFetch(`cloud_terminal_pairings?user_id=eq.${encodeURIComponent(userId)}`, {
+    await cloudAdminFetch(`cloud_terminal_pairings?user_id=eq.${encodeURIComponent(userId)}`, {
       method: "PATCH",
       headers: { Prefer: "return=minimal" },
       body: JSON.stringify({ consumed_at: consumedAt }),
@@ -382,6 +390,10 @@ export function stripCloudSecretsFromSettings(data: Record<string, unknown>) {
   delete next[CLOUD_SETTINGS_TOKENS_KEY];
   delete next[CLOUD_SETTINGS_PAIRING_KEY];
   return next;
+}
+
+export function preserveCloudSecretsFromCurrent(nextData: Record<string, unknown>, current: Record<string, unknown>) {
+  return mergePreservedCloudSecrets(nextData, current as SettingsBlob);
 }
 
 export async function preserveCloudSecretsInSettings(userId: string, nextData: Record<string, unknown>) {
