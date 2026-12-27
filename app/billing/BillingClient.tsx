@@ -3,16 +3,19 @@
 import { PageHeading } from "@/app/components/PageHeading";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { buildAuthHeaders } from "@/app/lib/http";
 import { createClient } from "@/app/lib/supabase";
 import { AlertCircle, Coins, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { scanLevelConfig, type ScanTier } from "@/app/lib/scanner/scan-levels";
+import { readScanTier, scanLevelConfig } from "@/app/lib/scanner/scan-levels";
+import { readCheckoutReturn } from "@/app/lib/billing-plans";
 import { formatTokens } from "@/app/lib/tokens";
 import { PricingTableThree } from "@/components/billingsdk/pricing-table-three";
 import type { Plan as PricingPlan } from "@/lib/billingsdk-config";
 import { checkoutSyncMessage } from "@/app/lib/billing-sync";
+import { fallbackPlans, YEARLY_DISCOUNT_PERCENT } from "@/app/lib/billing-plans";
 import { hasPaymentFailure } from "@/app/lib/billing-usage";
 import {
   destroyStripeCheckout,
@@ -26,7 +29,19 @@ type BillingSummary = {
   subscription: { status: string; planName: string; currentPeriodEnd: string | null } | null;
   invoices: Array<{ id: string; month: string; amount: number; status: string }>;
 };
-type Plan = { id: string; name: string; description: string; amount: number; yearlyAmount: number | null; yearlyPriceId: string | null; currency: string; interval: string; features: string[] };
+type Plan = {
+  id: string;
+  name: string;
+  description: string;
+  amount: number;
+  yearlyAmount: number | null;
+  yearlyPriceId: string | null;
+  yearlyDiscountPercent?: number;
+  currency: string;
+  interval: string;
+  features: string[];
+  checkoutAvailable?: boolean;
+};
 
 function currencySymbol(code: string) {
   return new Intl.NumberFormat("en-US", {
@@ -93,13 +108,12 @@ function EmbeddedCheckout({
   );
 }
 
-export function BillingClient({
-  insufficientScanTier,
-  checkoutReturn,
-}: {
-  insufficientScanTier: ScanTier | null;
-  checkoutReturn: CheckoutReturn;
-}) {
+export function BillingClient() {
+  const searchParams = useSearchParams();
+  const checkoutReturn = readCheckoutReturn(searchParams);
+  const insufficientScanTier = searchParams.get("reason") === "insufficient_tokens"
+    ? readScanTier(searchParams.get("tier"))
+    : null;
   const supabase = useMemo(() => createClient(), []);
   const [summary, setSummary] = useState<BillingSummary | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -130,8 +144,11 @@ export function BillingClient({
       plansResponse.json().catch(() => ({})),
       tokenResponse.json().catch(() => ({})),
     ]);
-    if (!summaryResponse.ok || !plansResponse.ok) setError(summaryData.error ?? plansData.error ?? "Unable to load billing.");
-    else { setSummary(summaryData as BillingSummary); setPlans(plansData.plans ?? []); }
+    if (!summaryResponse.ok) setError(summaryData.error ?? "Unable to load billing.");
+    else setSummary(summaryData as BillingSummary);
+    if (plansResponse.ok || Array.isArray(plansData.plans)) setPlans(plansData.plans?.length ? plansData.plans : fallbackPlans());
+    else setPlans(fallbackPlans());
+    if (!plansResponse.ok && plansData.error) setError(plansData.error);
     if (tokenResponse.ok) {
       setTokenBalance(Number(tokenData.balance));
     }
@@ -184,22 +201,19 @@ export function BillingClient({
   };
 
   if (loading) return <div role="status" className="flex min-h-80 items-center justify-center"><Loader2 className="animate-spin" /><span className="sr-only">Loading billing</span></div>;
-  const pricingPlans: PricingPlan[] = plans.map((plan, index) => ({
+  const visiblePlans = plans.length ? plans : fallbackPlans();
+  const pricingPlans: PricingPlan[] = visiblePlans.map((plan) => ({
     id: plan.id,
     title: plan.name,
     description: plan.description,
     currency: currencySymbol(plan.currency),
     monthlyPrice: (plan.amount / 100).toFixed(plan.amount % 100 === 0 ? 0 : 2),
-    yearlyPrice: ((plan.yearlyAmount ?? plan.amount * 12) / 100).toFixed((plan.yearlyAmount ?? plan.amount * 12) % 100 === 0 ? 0 : 2),
-    yearlyAvailable: Boolean(plan.yearlyPriceId),
+    yearlyPrice: ((plan.yearlyAmount ?? Math.round(plan.amount * 12 * 0.8)) / 100).toFixed(((plan.yearlyAmount ?? Math.round(plan.amount * 12 * 0.8)) % 100 === 0) ? 0 : 2),
+    yearlyAvailable: plan.yearlyAmount !== null,
     buttonText: loadingPlan === plan.id ? "Starting checkout…" : "Choose plan",
-    badge: insufficientScanTier && plan.id === "pro"
-      ? "Most popular"
-      : index === 0
-        ? "Most popular"
-        : undefined,
-    highlight: insufficientScanTier ? plan.id === "pro" : index === 0,
-    disabled: loadingPlan !== null,
+    badge: plan.id === "max" ? "Top tier" : plan.id === "pro" ? "Most popular" : undefined,
+    highlight: insufficientScanTier ? plan.id === "pro" : plan.id === "max",
+    disabled: loadingPlan !== null || plan.checkoutAvailable === false,
     features: plan.features.map((feature) => ({
       name: feature,
       icon: "check",
@@ -220,7 +234,7 @@ export function BillingClient({
       {!summary?.configured ? <Card><CardContent className="p-6 text-sm text-muted-foreground">Billing is not configured for this environment yet. You can still use free scans while Stripe keys and prices are added.</CardContent></Card> : null}
       {summary?.subscription && <Card><CardContent className="flex flex-wrap items-center justify-between gap-4 p-5"><div><p className="font-medium">{summary.subscription.planName}</p><p className="text-sm text-muted-foreground">{summary.subscription.currentPeriodEnd ? `Renews ${new Date(summary.subscription.currentPeriodEnd).toLocaleDateString()}` : "Subscription period pending sync"}</p></div><span className="text-xs uppercase tracking-[0.14em] text-muted-foreground">{summary.subscription.status.replaceAll("_", " ")}</span></CardContent></Card>}
       {hasPaymentFailure(summary?.subscription?.status) ? <Card className="border-destructive/30"><CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-medium">Payment method needs attention</p><p className="mt-1 text-sm text-muted-foreground">Update the card on file to restore uninterrupted access.</p></div><Button asChild variant="outline"><a href="/settings?section=billing">Open billing settings</a></Button></CardContent></Card> : null}
-      {checkout ? <EmbeddedCheckout {...checkout} onClose={() => setCheckout(null)} /> : <section id="plans" className="scroll-mt-24"><h2 className="text-xl font-semibold">Choose a plan</h2>{pricingPlans.length > 0 ? <PricingTableThree plans={pricingPlans} onPlanSelect={(planId, billingCycle) => void beginCheckout(planId, billingCycle)} billingMode="toggle" showFooter={false} className="mt-5" /> : <Card className="mt-4"><CardContent className="p-6 text-sm text-muted-foreground">{summary?.configured ? "No subscription prices are configured for this environment." : "Plans appear here after Stripe products and prices are configured."}</CardContent></Card>}</section>}
+      {checkout ? <EmbeddedCheckout {...checkout} onClose={() => setCheckout(null)} /> : <section id="plans" className="scroll-mt-24"><div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><h2 className="text-xl font-semibold">Choose a plan</h2><p className="text-sm text-muted-foreground">Yearly billing is {YEARLY_DISCOUNT_PERCENT}% off: Pro $16/mo, Plus $80/mo, Max $200/mo.</p></div>{pricingPlans.length > 0 ? <PricingTableThree plans={pricingPlans} onPlanSelect={(planId, billingCycle) => void beginCheckout(planId, billingCycle)} billingMode="toggle" showFooter={false} className="mt-5" /> : <Card className="mt-4"><CardContent className="p-6 text-sm text-muted-foreground">Plans appear here after Stripe products and prices are configured.</CardContent></Card>}</section>}
     </div>
   );
 }

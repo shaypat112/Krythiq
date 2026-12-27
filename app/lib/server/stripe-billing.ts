@@ -88,7 +88,7 @@ export async function syncSubscriptionRecord(
 
   const priceId = subscription.items.data[0]?.price?.id ?? null;
   const prices = getStripeConfig();
-  if (priceId && !isConfiguredSubscriptionPrice(priceId, prices) && (prices.pricePro || prices.priceTeam)) {
+  if (priceId && !isConfiguredSubscriptionPrice(priceId, prices) && (prices.pricePro || prices.priceTeam || prices.priceMax)) {
     logServerInfo("stripe.subscription.unrecognized_price", { priceId, subscriptionId: subscription.id });
   }
 

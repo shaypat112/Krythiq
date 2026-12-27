@@ -8,8 +8,10 @@ export type StripeConfig = {
   webhookSecret: string;
   pricePro: string;
   priceTeam: string;
+  priceMax: string;
   priceProYearly: string;
   priceTeamYearly: string;
+  priceMaxYearly: string;
   mode: StripeMode | null;
   testMode: boolean;
   configured: boolean;
@@ -50,8 +52,10 @@ export function getStripeConfig(): StripeConfig {
     webhookSecret,
     pricePro: readEnv("STRIPE_PRICE_PRO"),
     priceTeam: readEnv("STRIPE_PRICE_TEAM"),
+    priceMax: readEnv("STRIPE_PRICE_MAX"),
     priceProYearly: readEnv("STRIPE_PRICE_PRO_YEARLY"),
     priceTeamYearly: readEnv("STRIPE_PRICE_TEAM_YEARLY"),
+    priceMaxYearly: readEnv("STRIPE_PRICE_MAX_YEARLY"),
     mode: keysMatch ? secretMode : null,
     testMode: keysMatch && secretMode === "test",
     configured: Boolean(secretKey && publishableKey),
