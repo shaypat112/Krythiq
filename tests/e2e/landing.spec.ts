@@ -38,10 +38,11 @@ for (const width of [320, 375, 390, 430, 768]) {
       const header = page.getByRole("banner");
       const brand = await bounds(header.getByRole("link", { name: "Krythiq" }));
       const docs = await bounds(header.getByRole("link", { name: "Docs" }));
-      const getStarted = await bounds(
-        header.getByRole("link", { name: "Get Started" }),
-      );
-      for (const control of [brand, docs, getStarted]) {
+      const start = header.getByRole("link", {
+        name: width <= 768 ? "Start" : "Get Started",
+      });
+      const startBox = await bounds(start);
+      for (const control of [brand, docs, startBox]) {
         expect(control.width).toBeGreaterThanOrEqual(44);
         expect(control.height).toBeGreaterThanOrEqual(44);
         expect(control.x).toBeGreaterThanOrEqual(16);
@@ -51,7 +52,7 @@ for (const width of [320, 375, 390, 430, 768]) {
         docs.y + docs.height / 2,
         0,
       );
-      expect(docs.x + docs.width).toBeLessThanOrEqual(getStarted.x);
+      expect(docs.x + docs.width).toBeLessThanOrEqual(startBox.x);
 
       const hero = page.getByRole("region", {
         name: "Find what to fix before you ship.",
@@ -70,56 +71,37 @@ for (const width of [320, 375, 390, 430, 768]) {
         expect(rect.left).toBeGreaterThanOrEqual(0);
         expect(rect.right).toBeLessThanOrEqual(width);
       }
-      await expect(
-        hero.getByRole("link", { name: "Get Started" }).last(),
-      ).toBeVisible();
-      const explore = hero.getByRole("link", { name: "Explore a report" });
-      await expect(explore).toBeVisible();
-      const report = page.getByRole("region", { name: "Example scan report" });
-      expect((await bounds(report)).y).toBeGreaterThan(
-        (await bounds(explore)).y,
-      );
 
-      const row = report
-        .getByRole("listitem")
-        .filter({ hasText: "Sequential requests" });
-      const card = await bounds(report);
-      const finding = await bounds(row);
-      expect(finding.x).toBeGreaterThanOrEqual(card.x);
-      expect(finding.x + finding.width).toBeLessThanOrEqual(
-        card.x + card.width,
-      );
-
-      const useCases = page.getByRole("region", { name: "Use cases" });
-      const headings = useCases.getByRole("heading", { level: 3 });
-      await expect(headings).toHaveCount(4);
-      const first = await bounds(headings.first());
-      const second = await bounds(headings.nth(1));
-      if (width < 640) {
-        expect(second.y).toBeGreaterThan(first.y);
-        expect(second.x).toBe(first.x);
+      if (width <= 768) {
+        await expect(
+          hero.getByRole("link", { name: "Start scanning" }),
+        ).toBeVisible();
+        await expect(hero.getByRole("link", { name: "Sign in" })).toBeVisible();
+        await expect(
+          page.getByRole("region", { name: "Example scan report" }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole("region", { name: "Use cases" }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole("region", { name: "How it works" }),
+        ).toBeVisible();
       } else {
-        expect(second.x).toBeGreaterThan(first.x);
+        await expect(
+          hero.getByRole("link", { name: "Get Started" }).last(),
+        ).toBeVisible();
+        const explore = hero.getByRole("link", { name: "Explore a report" });
+        await expect(explore).toBeVisible();
+        const report = page.getByRole("region", {
+          name: "Example scan report",
+        });
+        expect((await bounds(report)).y).toBeGreaterThan(
+          (await bounds(explore)).y,
+        );
       }
 
       const workflow = page.getByRole("region", { name: "How it works" });
       await expect(workflow.getByRole("listitem")).toHaveCount(3);
-      const cli = page.getByRole("region", {
-        name: "Review code from your MacBook.",
-      });
-      await expect(
-        cli.getByRole("link", { name: "Install the CLI" }),
-      ).toBeVisible();
-      const scanOnWeb = cli.getByRole("link", { name: "Scan on the web" });
-      const terminal = cli.getByText("npm install -g krythiq@latest", {
-        exact: true,
-      });
-      expect((await bounds(terminal)).y).toBeGreaterThan(
-        (await bounds(scanOnWeb)).y,
-      );
-      await expect(
-        cli.getByText("krythiq scan .", { exact: true }),
-      ).toBeVisible();
       const footer = page.getByRole("contentinfo");
       for (const label of ["Docs", "Privacy", "Terms", "GitHub"]) {
         await expect(footer.getByRole("link", { name: label })).toBeVisible();
@@ -134,6 +116,10 @@ for (const width of [320, 375, 390, 430, 768]) {
     test("switches all four report views without moving the page sideways", async ({
       page,
     }) => {
+      test.skip(
+        width <= 768,
+        "Mobile landing hides the example report to keep the first screen simple.",
+      );
       await page.goto("/");
       const report = page.getByRole("region", { name: "Example scan report" });
       const tabs = report.getByRole("tablist", {

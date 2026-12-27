@@ -14,6 +14,7 @@ import { NotificationsSection } from "./profile/notifications";
 import { EmailSection } from "./profile/email";
 import { TokensSection } from "./profile/tokens";
 import { CliSection } from "./profile/cli";
+import { MobileCloudSection } from "./profile/mobile-cloud";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -29,6 +30,7 @@ const SECTION_MAP = {
   tokens: TokensSection,
   notifications: NotificationsSection,
   cli: CliSection,
+  mobile: MobileCloudSection,
 } satisfies Record<string, React.ComponentType>;
 
 type SectionKey = keyof typeof SECTION_MAP;

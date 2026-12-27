@@ -310,14 +310,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <DesktopRequired enabled={!isPublicRoute && pathname !== "/scan" && pathname !== "/settings" && pathname !== "/billing" && pathname !== "/buy-tokens"}>
+    <DesktopRequired enabled={!isPublicRoute && pathname !== "/scan" && pathname !== "/settings" && pathname !== "/billing" && pathname !== "/buy-tokens" && !pathname?.startsWith("/scan/") && !pathname?.startsWith("/reports")}>
     <div className="min-h-screen bg-transparent text-foreground transition-colors">
       <a href="#main-content" className="sr-only z-[100] rounded-md bg-foreground px-4 py-2 text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
       <header className="workspace-header sticky top-0 z-40 border-b border-white/[0.08] bg-transparent">
-        <div className="mx-auto max-w-[1600px] px-4 py-3 sm:px-8">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto max-w-[1600px] px-4 py-2 sm:px-8 sm:py-3">
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <Link href="/scan" aria-label="Krythiq security workspace" className="mr-3 flex shrink-0 items-center gap-2.5">
                 <BrandLogo className="h-8 w-8 rounded-lg" priority /><span className="hidden text-base font-semibold tracking-tight lg:inline">Krythiq</span>
@@ -333,7 +333,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       href={link.href}
                       aria-current={active ? "page" :
                         undefined}
-                      className={`shrink-0 rounded-md px-2.5 py-1.5 transition-colors hover:bg-muted hover:text-foreground ${active ? "bg-accent font-medium text-accent-foreground" : ""}`}
+                      className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2.5 py-1.5 transition-colors hover:bg-muted hover:text-foreground ${active ? "bg-accent font-medium text-accent-foreground" : ""}`}
                     >
                       <link.icon className="h-4 w-4" aria-hidden="true" />
                       <span className="sr-only sm:not-sr-only">{link.label}</span>
@@ -348,7 +348,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	              <div className="flex items-center gap-3">
                   <Link
                     href="/settings?section=tokens"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium transition hover:bg-muted"
+                    className="inline-flex h-11 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium transition hover:bg-muted"
                     aria-label={tokenBalance === null ? "Loading Token balance" : formatTokens(tokenBalance)}
                   >
                     <Coins className="h-4 w-4 text-amber-500" />
@@ -359,7 +359,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <DropdownMenuTrigger asChild>
-                        <button aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} className="relative flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-foreground transition hover:bg-muted">
+                        <button aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} className="relative flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground transition hover:bg-muted">
                       <Bell size={16} />
                       {unreadCount > 0 ? (
                         <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] text-white">
@@ -425,7 +425,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <DropdownMenuTrigger asChild>
-                        <button aria-label="Open account menu" className="flex items-center gap-3 rounded-full border border-border bg-card px-2 py-1.5 text-sm text-foreground transition hover:bg-muted">
+                        <button aria-label="Open account menu" className="flex min-h-11 items-center gap-3 rounded-full border border-border bg-card px-2 py-1.5 text-sm text-foreground transition hover:bg-muted">
                       {avatarUrl ? (
                         <Image
                           src={avatarUrl}
@@ -482,7 +482,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main id="main-content" className="workspace-content mx-auto max-w-[1600px] px-4 py-6 sm:px-8 sm:py-8">{children}</main>
+      <main id="main-content" className="workspace-content mx-auto max-w-[1600px] px-4 py-4 sm:px-8 sm:py-8">{children}</main>
       <SiteFooter />
     </div>
     </DesktopRequired>

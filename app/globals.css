@@ -371,6 +371,22 @@ html[data-ambient-disabled] .ambient-background { display: none; }
     -webkit-backdrop-filter: blur(20px) saturate(120%);
     backdrop-filter: blur(20px) saturate(120%);
 }
+.mobile-sticky-nav {
+    background: #000;
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+@media (max-width: 639px) {
+    .workspace-header {
+        background: #000;
+        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: blur(18px);
+    }
+    html {
+        scroll-padding-top: 8.5rem;
+    }
+}
 .workspace-navigation a {
     display: inline-flex;
     align-items: center;

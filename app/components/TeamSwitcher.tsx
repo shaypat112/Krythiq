@@ -47,7 +47,7 @@ export function TeamSwitcher() {
   };
 
   return (
-    <Menubar className="h-9 min-w-0 max-w-56 shrink-0 bg-card p-0 shadow-sm">
+    <Menubar className="h-11 min-w-0 max-w-11 shrink-0 bg-card p-0 shadow-sm sm:h-9 sm:max-w-56">
       <MenubarMenu>
         <MenubarTrigger
           className="group flex h-full min-w-0 flex-1 gap-2 rounded-lg px-2.5 text-left hover:bg-muted data-[state=open]:bg-muted"
@@ -61,9 +61,9 @@ export function TeamSwitcher() {
               <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
             )}
           </span>
-          <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+          <span className="hidden min-w-0 flex-1 truncate font-medium sm:inline">{label}</span>
           <ChevronsUpDown
-            className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+            className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground sm:inline"
             aria-hidden="true"
           />
         </MenubarTrigger>
