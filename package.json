@@ -32,8 +32,8 @@
     "test:cli-db": "bash postgres/test-cli-session-db.sh",
     "local:schema": "node scripts/local-docker.mjs schema",
     "test:database": "node scripts/local-docker.mjs contracts",
-    "test:unit": "node --experimental-strip-types --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
-    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
+    "test:unit": "node --experimental-strip-types --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
     "test:e2e": "playwright test",
     "format:check": "prettier --check \"app/landing-page/landing.module.css\" \"app/landing-page/components/{ReportPreview,TerminalPreview,TypedHeadline}.tsx\" app/components/SiteFooter.tsx app/scan/github-repository-picker.tsx playwright.config.ts tests/e2e .github/workflows/security.yml"
   },

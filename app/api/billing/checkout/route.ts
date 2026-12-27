@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const planId = (body?.planId as string) || "pro";
     const billingCycle = (body?.billingCycle as string) || "monthly";
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
 
     const {
       secretKey,

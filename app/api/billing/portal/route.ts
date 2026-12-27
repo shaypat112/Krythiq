@@ -15,7 +15,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 export async function POST(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
 
     const { secretKey } = getStripeConfig();
     if (!secretKey) {

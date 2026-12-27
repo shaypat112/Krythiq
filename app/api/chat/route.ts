@@ -8,9 +8,12 @@ type ChatMessage = {
   content: string;
 };
 
+const MAX_MESSAGES = 20;
+const MAX_MESSAGE_CHARS = 8_000;
+const MAX_CONTEXT_CHARS = 16_000;
+
 export async function POST(request: Request) {
   try {
-
     const { messages, context, model } = (await request.json()) as {
       messages?: ChatMessage[];
       context?: string;
@@ -20,12 +23,21 @@ export async function POST(request: Request) {
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json({ error: "Missing messages." }, { status: 400 });
     }
+    if (messages.length > MAX_MESSAGES) {
+      return NextResponse.json({ error: "Too many chat messages." }, { status: 400 });
+    }
+    if (!messages.every((message) => message && ["system", "user", "assistant"].includes(message.role) && typeof message.content === "string" && message.content.length <= MAX_MESSAGE_CHARS)) {
+      return NextResponse.json({ error: "Each chat message must be a bounded role and text pair." }, { status: 400 });
+    }
+    if (typeof context === "string" && context.length > MAX_CONTEXT_CHARS) {
+      return NextResponse.json({ error: "Chat context is too large." }, { status: 413 });
+    }
 
     const apiKey = process.env.MISTRAL_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
-        { error: "MISTRAL_API_KEY is not configured." },
-        { status: 500 }
+        { error: "Chat is temporarily unavailable." },
+        { status: 503 }
       );
     }
 
@@ -49,8 +61,11 @@ export async function POST(request: Request) {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(45_000),
         body: JSON.stringify({
-          model: model || process.env.MISTRAL_MODEL || "mistral-large-latest",
+          model: typeof model === "string" && model.length <= 80 ? model : process.env.MISTRAL_MODEL || "mistral-large-latest",
           temperature: 0.2,
           messages: payloadMessages,
           max_tokens: 800,

@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import {
   RequestAuthError,
   getSupabaseEnv,
-  requireRequestAuth,
   supabaseFetch,
 } from "@/app/lib/server/supabaseRest";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
 import { validatePublicHttpsUrl } from "@/app/lib/server/outboundRequests";
 import { apiPlanCatalog, normalizeApiLimits, planFromPriceId } from "@/app/lib/api-rate-limits";
 import { normalizeAiSettings } from "@/app/lib/ai-settings";
+import { normalizeDisplayName, normalizeHttpsAvatarUrl, normalizeUsername } from "@/app/lib/public-origin";
 
 export const runtime = "nodejs";
 
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const settings = body?.settings as SettingsPayload | undefined;
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireVerifiedRequestAuth(request);
 
     if (!settings) {
       return NextResponse.json({ error: "Missing settings." }, { status: 400 });
@@ -65,13 +66,23 @@ export async function POST(request: Request) {
     }
     const apiLimits = normalizeApiLimits(settings, apiPlan);
     const aiSettings = normalizeAiSettings(settings);
+    const username = settings.username == null || settings.username === ""
+      ? null
+      : normalizeUsername(settings.username);
+    if (settings.username && !username) {
+      return NextResponse.json({ error: "Username must be 3-32 letters, numbers, or underscores." }, { status: 400 });
+    }
+    const avatarUrl = settings.avatarUrl ? normalizeHttpsAvatarUrl(settings.avatarUrl) : null;
+    if (settings.avatarUrl && !avatarUrl) {
+      return NextResponse.json({ error: "Avatar URL must be a public HTTPS address." }, { status: 400 });
+    }
 
     const profilePayload = {
       id: userId,
       updated_at: new Date().toISOString(),
-      full_name: settings.fullName ?? null,
-      username: settings.username ?? null,
-      avatar_url: settings.avatarUrl ?? null,
+      full_name: normalizeDisplayName(settings.fullName, 200),
+      username,
+      avatar_url: avatarUrl,
     };
 
     const profileUpsertRes = await supabaseFetch(env, "profiles", {
@@ -84,32 +95,11 @@ export async function POST(request: Request) {
     });
 
     if (!profileUpsertRes.ok) {
-      const text = await profileUpsertRes.text();
-      return NextResponse.json({ error: text }, { status: 500 });
+      return NextResponse.json({ error: "Unable to save profile." }, { status: 500 });
     }
 
-    const {
-      fullName,
-      username,
-      avatarUrl,
-      webhookEnabled,
-      webhookUrl,
-      webhookEvents,
-      webhookSecret,
-      professionalHeadline,
-      companyName,
-      roleTitle,
-      companySize,
-      communityServerName,
-      ...rest
-    } = settings ?? {};
-
-    void fullName;
-    void username;
-    void avatarUrl;
-
-    const validatedWebhookUrl = webhookEnabled
-      ? await validatePublicHttpsUrl(webhookUrl)
+    const validatedWebhookUrl = settings.webhookEnabled
+      ? await validatePublicHttpsUrl(settings.webhookUrl)
       : null;
 
     const allowedEvents = new Set([
@@ -122,17 +112,22 @@ export async function POST(request: Request) {
       "workspace.pull_request_created",
       "workspace.main_pushed",
     ]);
-    const events = Array.isArray(webhookEvents)
-      ? webhookEvents.filter((event): event is string => allowedEvents.has(event))
+    const events = Array.isArray(settings.webhookEvents)
+      ? settings.webhookEvents.filter((event): event is string => allowedEvents.has(event))
       : [];
+    const webhookSecret = typeof settings.webhookSecret === "string"
+      ? settings.webhookSecret.trim().slice(0, 256)
+      : "";
 
     const normalized = {
-      ...rest,
-      professionalHeadline: typeof professionalHeadline === "string" ? professionalHeadline.trim().slice(0, 160) : "",
-      companyName: typeof companyName === "string" ? companyName.trim().slice(0, 200) : "",
-      roleTitle: typeof roleTitle === "string" ? roleTitle.trim().slice(0, 120) : "",
-      companySize: ["", "solo", "2-10", "11-50", "51-200", "201+"].includes(companySize ?? "") ? companySize ?? "" : "",
-      communityServerName: typeof communityServerName === "string" ? communityServerName.trim().slice(0, 200) : "",
+      emailNotifications: settings.emailNotifications !== false,
+      scanDepth: Number.isFinite(Number(settings.scanDepth)) ? Math.min(5, Math.max(1, Math.round(Number(settings.scanDepth)))) : 3,
+      ignoredPaths: typeof settings.ignoredPaths === "string" ? settings.ignoredPaths.slice(0, 4000) : "",
+      professionalHeadline: typeof settings.professionalHeadline === "string" ? settings.professionalHeadline.trim().slice(0, 160) : "",
+      companyName: typeof settings.companyName === "string" ? settings.companyName.trim().slice(0, 200) : "",
+      roleTitle: typeof settings.roleTitle === "string" ? settings.roleTitle.trim().slice(0, 120) : "",
+      companySize: ["", "solo", "2-10", "11-50", "51-200", "201+"].includes(settings.companySize ?? "") ? settings.companySize ?? "" : "",
+      communityServerName: typeof settings.communityServerName === "string" ? settings.communityServerName.trim().slice(0, 200) : "",
       retentionDays: 30,
       ...apiLimits,
       ...aiSettings,
@@ -140,7 +135,7 @@ export async function POST(request: Request) {
 
     const settingsPayload = {
       user_id: userId,
-      data: normalized ?? {},
+      data: normalized,
       updated_at: new Date().toISOString(),
     };
 
@@ -156,7 +151,6 @@ export async function POST(request: Request) {
     let savedData: SettingsRow | Record<string, unknown> | null = null;
 
     if (!settingsRes.ok) {
-      const text = await settingsRes.text();
       const legacyRes = await supabaseFetch(env, "user_settings", {
         method: "POST",
         accessToken,
@@ -173,7 +167,7 @@ export async function POST(request: Request) {
       });
 
       if (!legacyRes.ok) {
-        return NextResponse.json({ error: text }, { status: 500 });
+        return NextResponse.json({ error: "Unable to save settings." }, { status: 500 });
       }
       const legacyRows = await legacyRes.json();
       savedData = legacyRows?.[0] ?? null;
@@ -185,9 +179,9 @@ export async function POST(request: Request) {
     const webhookPayload = {
       user_id: userId,
       url: validatedWebhookUrl ?? "https://invalid.local/disabled",
-      enabled: Boolean(webhookEnabled) && Boolean(validatedWebhookUrl),
+      enabled: Boolean(settings.webhookEnabled) && Boolean(validatedWebhookUrl),
       events: events.length > 0 ? events : ["scan.completed"],
-      secret: webhookSecret?.trim() || null,
+      secret: webhookSecret || null,
       updated_at: new Date().toISOString(),
     };
 
@@ -201,16 +195,15 @@ export async function POST(request: Request) {
     });
 
     if (!webhookRes.ok) {
-      const text = await webhookRes.text();
-      return NextResponse.json({ error: text }, { status: 500 });
+      return NextResponse.json({ error: "Unable to save webhook settings." }, { status: 500 });
     }
 
-    return NextResponse.json({ settings: savedData?.data ?? normalized });
+    return NextResponse.json({ settings: savedData && "data" in savedData ? savedData.data ?? normalized : normalized });
   } catch (error) {
     if (error instanceof RequestAuthError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: error.status === 403 ? error.message : "Unauthorized" }, { status: error.status });
     }
-    if (error instanceof Error && error.message.includes("Webhook URL")) {
+    if (error instanceof Error && (error.message.includes("Webhook URL") || error.message === "Invalid webhook URL.")) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     return NextResponse.json({ error: "Unexpected server error." }, { status: 500 });

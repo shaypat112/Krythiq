@@ -5,15 +5,15 @@ const frontendScanCheckpoints = [
   "Accessibility (semantic HTML, ARIA, keyboard nav, contrast, alt text)",
   "Design consistency (spacing, typography, color tokens)",
   "Responsive & mobile-first patterns",
-  "Dangerous patterns (dangerouslySetInnerHTML, innerHTML, eval)",
+  "Dangerous patterns (dangerouslySetInnerHTML, innerHTML, eval, document.write)",
   "Client-side secrets or sensitive data in localStorage",
   "Performance risks (large bundles, unoptimized images, heavy client JS)",
   "Animation quality and reduced-motion support",
 ] as const;
 
 const backendScanCheckpoints = [
-  "Hardcoded secrets, API keys, and credentials",
-  "Authentication & authorization gaps",
+  "Hardcoded secrets, API keys, private keys, and cloud credentials",
+  "Authentication & authorization gaps, including unverified JWTs",
   "Input validation and injection risks",
   "Insecure API routes / missing rate limiting",
   "Proper error handling (no sensitive data leaked)",

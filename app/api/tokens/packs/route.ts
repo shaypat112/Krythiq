@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    requireRequestAuth(request);
+    await requireRequestAuth(request);
     const { secretKey, publishableKey } = getStripeConfig();
 
     if (!secretKey || !publishableKey) {

@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   try {
     const contentLength = Number(request.headers.get("content-length") ?? 0);
     if (contentLength > 2 * 1024 * 1024) return NextResponse.json({ error: "Runtime evidence payload is too large." }, { status: 413 });
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const body = await request.json() as Record<string, unknown>;
     const scanId = typeof body.scanId === "string" ? body.scanId : "";
     const revision = typeof body.revision === "string" ? body.revision : "";

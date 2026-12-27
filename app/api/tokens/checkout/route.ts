@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const body = await request.json().catch(() => ({}));
     if (!isTokenPackId(body?.packId)) {
       return NextResponse.json({ error: "Invalid token pack." }, { status: 400 });

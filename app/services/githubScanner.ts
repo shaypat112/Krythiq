@@ -2,7 +2,8 @@ import path from "path";
 import { createHash } from "node:crypto";
 import { canRetryGitHubPublicly, GitHubReadError, readGitHub } from "@/app/lib/server/github-read";
 import { logServerError } from "@/app/lib/server/logger";
-import { scannerPolicy, securityRuleRegistry } from "@/app/lib/scanner/rules/registry";
+import { applySecurityRules } from "@/app/lib/scanner/apply-rules";
+import { scannerPolicy } from "@/app/lib/scanner/rules/registry";
 import { scanLevelConfig, type ScanTier } from "@/app/lib/scanner/scan-levels";
 import type { ScanScope } from "@/app/lib/ai-settings";
 import type { SemanticSimilarityAssessment } from "@/app/lib/code-intelligence";
@@ -112,7 +113,10 @@ export type ScanProgress = (stage: ScanStage, detail: string) => void;
 
 function isValidGitHubUrl(repoUrl: string) {
   const pattern = /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/?$/;
-  return typeof repoUrl === "string" && pattern.test(repoUrl.trim()) && !/\/\.{0,2}$/.test(extractRepoName(repoUrl));
+  if (typeof repoUrl !== "string" || !pattern.test(repoUrl.trim())) return false;
+  const repoName = extractRepoName(repoUrl);
+  const [owner, repo] = repoName.split("/");
+  return Boolean(owner && repo && owner !== "." && owner !== ".." && repo !== "." && repo !== "..");
 }
 
 function extractRepoName(repoUrl: string) {
@@ -419,66 +423,7 @@ async function scanFiles(files: RepositoryFile[], options: ScanOptions, onProgre
   const selectedFiles = files.filter((file) => shouldScanFile(file.path, ignore));
   onProgress?.("reading", `Reading ${selectedFiles.length} supported source file${selectedFiles.length === 1 ? "" : "s"}.`);
   onProgress?.("analyzing", "Reviewing supported source files for risky code and exposed credentials.");
-  const findings: Finding[] = [];
-
-  const level = scanLevelConfig[options.scanTier ?? "mid"];
-  const allowedRules = level.ruleIds ? new Set<string>(level.ruleIds) : null;
-  for (const file of selectedFiles) {
-    const content = file.content;
-    const lines = content.split("\n");
-    const baseName = file.path.split("/").at(-1)?.toLowerCase() ?? "";
-    if (baseName === ".env" || baseName.startsWith(".env.")) {
-      findings.push({
-        file: file.path,
-        line: 1,
-        severity: "high",
-        score: 75,
-        type: "TRACKED_ENV_FILE",
-        message: "Environment file is present in the repository",
-        snippet: "[contents redacted]",
-        suggestion: "Remove environment files from version control, rotate exposed values, and commit a placeholder-only example file.",
-        source: "regex",
-        category: "secrets",
-        confidence: "high",
-        advisoryId: "KRYTHIQ-TRACKED_ENV_FILE",
-        technicalDetails: `A tracked environment file was detected at ${file.path}. Its contents are intentionally omitted.`,
-      });
-    }
-    for (const rule of securityRuleRegistry.rules) {
-      if (allowedRules && !allowedRules.has(rule.id)) continue;
-      const matches = [...content.matchAll(rule.pattern)];
-      for (const match of matches) {
-        const line = content.slice(0, match.index ?? 0).split("\n").length;
-        const sourceLine = lines[line - 1]?.trim() ?? "";
-        if (rule.validator && !rule.validator(match, sourceLine)) continue;
-        findings.push({
-          file: file.path,
-          line,
-          severity: rule.severity,
-          score: rule.score,
-          type: rule.id,
-          message: rule.message,
-          snippet: sourceLine,
-          suggestion: rule.suggestion,
-          source: "regex",
-          category: rule.category,
-          confidence: "high",
-          advisoryId: rule.advisoryId,
-          technicalDetails: `Matched Krythiq ruleset ${securityRuleRegistry.rulesetVersion}, rule ${rule.id}, in ${file.path}:${line}.`,
-        });
-      }
-    }
-  }
-
-  const map = new Map<string, Finding>();
-  for (const f of findings) {
-    const key = `${f.file}:${f.line}:${f.type}`;
-    if (!map.has(key)) map.set(key, f);
-  }
-
-  return [...map.values()].sort(
-    (a, b) => b.score - a.score,
-  );
+  return applySecurityRules(selectedFiles, { scanTier: options.scanTier ?? "mid", ignore: options.ignore });
 }
 
 export async function runGitHubScanWithToken(
