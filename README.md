@@ -424,6 +424,8 @@ revoke all on public.cloud_terminal_pairings from anon, authenticated;
 
 Keep both tables service-role only. Do not add policies that let `anon` or `authenticated` roles read hashes.
 
+**Cutover warning:** creating these tables switches Cloud Terminal off the `user_settings.data` fallback. Existing fallback tokens and pairing codes are not copied automatically. If a deployment already stored hashed tokens in settings, migrate those rows into the new tables or plan for users to create new tokens and pair phones again.
+
 **How to tell tables from the fallback:** if those tables are missing, Krythiq stores hashed tokens in `user_settings.data` and writes a structured warning log `cloud.terminal.storage_fallback`. After a signed-in Cloud Terminal request, `GET /api/cloud/tokens` also returns `storageMode` as `tables` or `fallback`. `GET /api/health` does not query the database. For production, create the tables above so token writes no longer share the settings JSON blob.
 
 Fallback writes still serialize per user and compare-and-swap on `user_settings.updated_at`, and a settings save fails with HTTP 503 if those stored secrets cannot be preserved.

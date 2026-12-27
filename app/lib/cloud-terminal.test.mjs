@@ -53,10 +53,13 @@ test("cloud token APIs hash secrets, accept bearer auth, and never echo stored h
   assert.match(execRoute, /parseCloudCommand/);
   assert.match(auth, /isCloudToken/);
   assert.match(auth, /requireVerifiedRequestAuth/);
-  assert.match(settingsSave, /saveUserSettingsPreservingCloudSecrets/);
+  assert.match(settingsSave, /preserveCloudSecretsFromCurrent/);
+  assert.match(settingsSave, /accessToken/);
   assert.match(settingsSave, /status: 503/);
   assert.doesNotMatch(settingsSave, /\.catch\(\(\) => normalized\)/);
+  assert.match(store, /AbortSignal\.timeout/);
   assert.match(readme, /cloud_terminal_tokens/);
   assert.match(readme, /cloud_terminal_pairings/);
   assert.match(readme, /cloud\.terminal\.storage_fallback/);
+  assert.match(readme, /Cutover warning/);
 });
