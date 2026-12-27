@@ -1,116 +1,98 @@
 import { NextResponse } from "next/server";
-import Stripe from "stripe";
-import { stripe, getStripeConfig } from "@/app/lib/stripe";
-import {
-  RequestAuthError,
-  getSupabaseEnv,
-  requireRequestAuth,
-  supabaseFetch,
-} from "@/app/lib/server/supabaseRest";
-import { adminSupabaseFetch } from "@/app/lib/server/admin";
+import { getStripeClient, getStripeConfig, stripeConfigurationError } from "@/app/lib/stripe";
+import { parseCheckoutSelection, planPriceId, checkoutReturnPath, isActiveSubscriptionStatus } from "@/app/lib/billing-plans";
+import { publicAppOrigin } from "@/app/lib/public-origin";
+import { RequestAuthError } from "@/app/lib/server/supabaseRest";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
+import { getOrCreateStripeCustomer, loadBillingCustomer } from "@/app/lib/server/stripe-customer";
+import { logServerError } from "@/app/lib/server/logger";
 
 export const runtime = "nodejs";
 
-function getErrorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback;
-}
-
 export async function POST(request: Request) {
   try {
-    const body = await request.json().catch(() => ({}));
-    const planId = (body?.planId as string) || "pro";
-    const billingCycle = (body?.billingCycle as string) || "monthly";
-    const { accessToken, userId } = await requireRequestAuth(request);
+    const { accessToken, userId, user } = await requireVerifiedRequestAuth(request);
+    const selection = parseCheckoutSelection(await request.json().catch(() => ({})));
+    if (!selection.ok) {
+      return NextResponse.json({ error: selection.error }, { status: 400 });
+    }
 
-    const {
-      secretKey,
-      publishableKey,
-      pricePro,
-      priceTeam,
-      priceProYearly,
-      priceTeamYearly,
-    } = getStripeConfig();
-    if (!secretKey || !publishableKey) {
+    const config = getStripeConfig();
+    if (!config.configured) {
+      return NextResponse.json({ error: stripeConfigurationError() }, { status: 503 });
+    }
+
+    const priceId = planPriceId(selection.planId, selection.billingCycle, config);
+    if (!priceId) {
       return NextResponse.json(
-        { error: "Stripe test mode is not configured. Use sk_test_ and pk_test_ keys." },
-        { status: 503 },
+        { error: "That plan is not available for the selected billing cycle." },
+        { status: 400 },
       );
     }
 
-    // Map plan IDs to Stripe price IDs
-    const priceMap: Record<string, { monthly: string; yearly: string }> = {
-      pro: { monthly: pricePro, yearly: priceProYearly },
-      team: { monthly: priceTeam, yearly: priceTeamYearly },
-    };
-
-    if (billingCycle !== "monthly" && billingCycle !== "yearly") {
-      return NextResponse.json({ error: "Invalid billing cycle." }, { status: 400 });
-    }
-    const priceId = priceMap[planId]?.[billingCycle];
-    if (!priceId) {
-      return NextResponse.json({ error: "Invalid plan ID or Stripe test price not configured." }, { status: 400 });
+    const stripe = getStripeClient();
+    const price = await stripe.prices.retrieve(priceId);
+    if (!price.active || price.type !== "recurring" || !price.recurring) {
+      return NextResponse.json({ error: "That plan is currently unavailable." }, { status: 409 });
     }
 
-    const env = getSupabaseEnv();
-
-    const customerRes = await supabaseFetch(
-      env,
-      `billing_customers?user_id=eq.${userId}&select=stripe_customer_id`,
-      { accessToken },
-    );
-    if (!customerRes.ok) {
-      return NextResponse.json({ error: "Unable to load billing customer." }, { status: 500 });
+    const existing = await loadBillingCustomer(userId, accessToken);
+    if (existing?.stripe_subscription_id && isActiveSubscriptionStatus(existing.status)) {
+      return NextResponse.json(
+        {
+          error: "You already have an active subscription. Use the billing portal to change plans.",
+          code: "SUBSCRIPTION_EXISTS",
+        },
+        { status: 409 },
+      );
     }
 
-    const customerRows = await customerRes.json();
-    let customerId = customerRows?.[0]?.stripe_customer_id as
-      string | undefined;
+    const customerId = await getOrCreateStripeCustomer({
+      userId,
+      accessToken,
+      email: user.email,
+    });
 
-    if (!customerId) {
-      const customer = await stripe.customers.create({
-        metadata: { user_id: userId },
-      });
-      customerId = customer.id;
-
-      const customerInsert = await adminSupabaseFetch("billing_customers", {
-        method: "POST",
-        headers: { Prefer: "resolution=merge-duplicates" },
-        body: JSON.stringify({
-          user_id: userId,
-          stripe_customer_id: customerId,
-          updated_at: new Date().toISOString(),
-        }),
-      });
-      if (!customerInsert.ok) {
-        return NextResponse.json({ error: "Unable to save billing customer." }, { status: 500 });
-      }
-    }
-
-    const returnUrl = new URL("/billing?checkout=complete&session_id={CHECKOUT_SESSION_ID}", request.url).toString();
-    const subscriptionData: Stripe.Checkout.SessionCreateParams = {
+    const origin = publicAppOrigin(request);
+    const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       ui_mode: "embedded",
       customer: customerId,
-      line_items: [{ price: priceId, quantity: 1 }],
-      return_url: returnUrl,
+      client_reference_id: userId,
+      line_items: [{ price: price.id, quantity: 1 }],
+      return_url: `${origin}${checkoutReturnPath("subscription")}`,
       redirect_on_completion: "if_required",
-      metadata: { user_id: userId, price_id: priceId, billing_cycle: billingCycle },
-      subscription_data: { metadata: { user_id: userId, price_id: priceId } },
-    };
-
-    const session = await stripe.checkout.sessions.create(subscriptionData);
+      metadata: {
+        user_id: userId,
+        plan_id: selection.planId,
+        price_id: price.id,
+        billing_cycle: selection.billingCycle,
+      },
+      subscription_data: {
+        metadata: {
+          user_id: userId,
+          plan_id: selection.planId,
+          price_id: price.id,
+        },
+      },
+    });
 
     if (!session.client_secret) {
       return NextResponse.json({ error: "Checkout session could not be initialized." }, { status: 500 });
     }
-    return NextResponse.json({ clientSecret: session.client_secret, publishableKey });
+    return NextResponse.json({
+      clientSecret: session.client_secret,
+      publishableKey: config.publishableKey,
+      testMode: config.testMode,
+    });
   } catch (error) {
     if (error instanceof RequestAuthError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: error.status === 403 ? "Verify your email before starting checkout." : "Unauthorized" },
+        { status: error.status },
+      );
     }
-    return NextResponse.json(
-      { error: getErrorMessage(error, "Checkout failed.") },
-      { status: 500 },
-    );
+    logServerError("billing.checkout.failed", error);
+    return NextResponse.json({ error: "Checkout could not be started." }, { status: 500 });
   }
 }

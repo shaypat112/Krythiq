@@ -71,10 +71,8 @@ export function mountStripeCheckout({
 }) {
   return serializeCheckoutOperation(async () => {
     if (signal.aborted) return null;
-    if (!publishableKey.startsWith("pk_test_")) {
-      throw new Error(
-        "Live payments are disabled. Configure a Stripe test publishable key.",
-      );
+    if (!publishableKey.startsWith("pk_test_") && !publishableKey.startsWith("pk_live_")) {
+      throw new Error("Stripe checkout is not configured for this environment.");
     }
 
     await loadStripeScript();

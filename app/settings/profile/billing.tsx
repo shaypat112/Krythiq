@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { buildAuthHeaders } from "@/app/lib/http";
 import { useSettings } from "./context";
 import { GhostButton } from "./primitives";
@@ -20,6 +21,7 @@ import { formatTokens } from "@/app/lib/tokens";
 
 type BillingSummary = {
   configured: boolean;
+  testMode?: boolean;
   customer: { stripeCustomerId: string } | null;
   subscription: {
     status: string;
@@ -112,13 +114,13 @@ export function BillingSection() {
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-semibold">Billing</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Manage your subscription, checkout flow, and recent billing activity.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Manage your subscription, payment method, invoices, and Token usage.</p>
       </header>
       {loading ? (
         <div className="space-y-3" aria-label="Loading billing overview"><Skeleton className="h-24" /><Skeleton className="h-24" /></div>
       ) : !summary?.configured ? (
         <p className="text-sm text-muted-foreground">
-          Stripe is not configured for this environment yet.
+          Billing is not configured for this environment yet. Add matching Stripe keys, prices, and a webhook secret to accept payments.
         </p>
       ) : (
         <div className="space-y-6">
@@ -126,10 +128,10 @@ export function BillingSection() {
             <PaymentFailure
               className={cn(glassCardClass, "max-w-none border-destructive/30")}
               title="Payment method needs attention"
-              subtitle="The latest Stripe test payment was not completed."
-              message="Open the test billing portal to update the payment method and retry."
+              subtitle="The latest subscription payment was not completed."
+              message="Open the billing portal to update the payment method and retry."
               reasons={[
-                "The test card was declined",
+                "The card was declined",
                 "The saved payment method expired",
                 "Stripe requires another payment attempt",
               ]}
@@ -160,15 +162,15 @@ export function BillingSection() {
                 Open the Stripe portal to update payment methods, download
                 invoices, or switch your subscription.
               </p>
-              <GhostButton onClick={openBillingPortal} className={cn("mt-4", glassControlClass)}>
-                {openingPortal ? "Opening portal…" : "Open billing portal"}
+              <GhostButton onClick={openBillingPortal} className={cn("mt-4", glassControlClass)} disabled={!summary.customer || openingPortal}>
+                {openingPortal ? "Opening portal…" : summary.customer ? "Open billing portal" : "Portal available after checkout"}
               </GhostButton>
             </div>
 
             <div className={cn(glassCardClass, "p-5 sm:col-span-2 lg:col-span-2")}>
               <p className="text-sm font-semibold text-foreground">Purchase a plan</p>
               <p className="mt-1 text-sm text-muted-foreground">Open the secure in-app checkout to compare current Stripe prices and subscribe.</p>
-              <GhostButton className={cn("mt-4", glassControlClass)} onClick={() => { window.location.href = "/billing"; }}>View plans</GhostButton>
+              <Link href="/billing" className={cn("mt-4 inline-flex", glassControlClass, "rounded-lg border border-border px-4 py-2 text-sm font-medium")}>View plans</Link>
             </div>
           </BentoGrid>
 

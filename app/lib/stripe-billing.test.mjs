@@ -1,0 +1,304 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import ts from "typescript";
+import Stripe from "stripe";
+import {
+  checkoutReturnPath,
+  formatPlanName,
+  isActiveSubscriptionStatus,
+  parseCheckoutSelection,
+  planPriceId,
+  readCheckoutReturn,
+} from "./billing-plans.ts";
+import { checkoutSyncMessage, isCheckoutSessionId } from "./billing-sync.ts";
+import { getStripeConfig, isAllowedPublishableKey, stripeConfigurationError } from "./stripe.ts";
+import { hasPaymentFailure } from "./billing-usage.ts";
+
+const checkoutRoute = await readFile(new URL("../api/billing/checkout/route.ts", import.meta.url), "utf8");
+const portalRoute = await readFile(new URL("../api/billing/portal/route.ts", import.meta.url), "utf8");
+const webhookRoute = await readFile(new URL("../api/stripe/webhook/route.ts", import.meta.url), "utf8");
+const tokenCheckoutRoute = await readFile(new URL("../api/tokens/checkout/route.ts", import.meta.url), "utf8");
+const billingSyncRoute = await readFile(new URL("../api/billing/sync/route.ts", import.meta.url), "utf8");
+const tokenSyncRoute = await readFile(new URL("../api/tokens/sync/route.ts", import.meta.url), "utf8");
+const billingClient = await readFile(new URL("../billing/BillingClient.tsx", import.meta.url), "utf8");
+const buyTokensClient = await readFile(new URL("../buy-tokens/BuyTokensClient.tsx", import.meta.url), "utf8");
+const settingsBilling = await readFile(new URL("../settings/profile/billing.tsx", import.meta.url), "utf8");
+const appShell = await readFile(new URL("../components/AppShell.tsx", import.meta.url), "utf8");
+
+const priceConfig = {
+  pricePro: "price_pro_month",
+  priceTeam: "price_team_month",
+  priceProYearly: "price_pro_year",
+  priceTeamYearly: "price_team_year",
+};
+
+function withEnv(overrides, run) {
+  const previous = {};
+  for (const [key, value] of Object.entries(overrides)) {
+    previous[key] = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    return run();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+test("checkout selection accepts only server-known plans and cycles", () => {
+  assert.deepEqual(parseCheckoutSelection({ planId: "team", billingCycle: "yearly" }), {
+    ok: true,
+    planId: "team",
+    billingCycle: "yearly",
+  });
+  assert.equal(parseCheckoutSelection({ planId: "enterprise", billingCycle: "monthly" }).ok, false);
+  assert.equal(parseCheckoutSelection({ planId: "pro", billingCycle: "weekly" }).ok, false);
+  const ignoredClientPrice = parseCheckoutSelection({ amount: 1, priceId: "price_attacker" });
+  assert.equal(ignoredClientPrice.ok, true);
+  if (ignoredClientPrice.ok) assert.equal(ignoredClientPrice.planId, "pro");
+  assert.equal(planPriceId("pro", "monthly", priceConfig), "price_pro_month");
+  assert.equal(planPriceId("team", "yearly", priceConfig), "price_team_year");
+  assert.equal(formatPlanName("price_team_year", priceConfig), "Plus");
+  assert.equal(formatPlanName("price_pro_month", priceConfig), "Pro");
+});
+
+test("Stripe config requires matching test or live keys", () => {
+  withEnv({
+    STRIPE_SECRET_KEY: "sk_test_123",
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_test_123",
+    STRIPE_WEBHOOK_SECRET: "whsec_123",
+  }, () => {
+    const config = getStripeConfig();
+    assert.equal(config.configured, true);
+    assert.equal(config.testMode, true);
+    assert.equal(config.mode, "test");
+    assert.equal(config.webhookConfigured, true);
+    assert.equal(isAllowedPublishableKey("pk_test_123"), true);
+    assert.equal(isAllowedPublishableKey("pk_live_123"), false);
+  });
+
+  withEnv({
+    STRIPE_SECRET_KEY: "sk_live_123",
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_live_123",
+    STRIPE_WEBHOOK_SECRET: "whsec_live",
+  }, () => {
+    const config = getStripeConfig();
+    assert.equal(config.configured, true);
+    assert.equal(config.testMode, false);
+    assert.equal(config.mode, "live");
+  });
+
+  withEnv({
+    STRIPE_SECRET_KEY: "sk_live_123",
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_test_123",
+  }, () => {
+    assert.equal(getStripeConfig().configured, false);
+    assert.match(stripeConfigurationError(), /both be test mode or both be live mode/);
+  });
+});
+
+test("webhook signatures are verified against the raw body", () => {
+  const stripe = new Stripe("sk_test_webhook_verification");
+  const payload = JSON.stringify({
+    id: "evt_test_123",
+    object: "event",
+    type: "checkout.session.completed",
+    livemode: false,
+    data: { object: { id: "cs_test_123" } },
+  });
+  const secret = "whsec_test_secret";
+  const header = stripe.webhooks.generateTestHeaderString({ payload, secret });
+  const event = stripe.webhooks.constructEvent(payload, header, secret);
+  assert.equal(event.id, "evt_test_123");
+  assert.throws(() => stripe.webhooks.constructEvent(payload, header, "whsec_other"));
+  assert.throws(() => stripe.webhooks.constructEvent(`${payload} `, header, secret));
+});
+
+test("checkout return URLs and session IDs stay on the configured public origin contract", () => {
+  assert.equal(checkoutReturnPath("subscription"), "/billing?checkout=complete&session_id={CHECKOUT_SESSION_ID}");
+  assert.equal(checkoutReturnPath("tokens"), "/buy-tokens?checkout=complete&session_id={CHECKOUT_SESSION_ID}");
+  assert.deepEqual(readCheckoutReturn("checkout=complete&session_id=cs_test_abc123"), {
+    state: "complete",
+    sessionId: "cs_test_abc123",
+  });
+  assert.equal(readCheckoutReturn("checkout=complete&session_id=https://evil.example").state, "idle");
+  assert.equal(isCheckoutSessionId("cs_live_ABC123"), true);
+  assert.equal(isCheckoutSessionId("cs_test_abc/../x"), false);
+  assert.match(checkoutSyncMessage("tokens", "paid"), /Tokens/);
+});
+
+test("failed subscription states stay visible to billing UI", () => {
+  assert.equal(hasPaymentFailure("past_due"), true);
+  assert.equal(hasPaymentFailure("unpaid"), true);
+  assert.equal(hasPaymentFailure("active"), false);
+  assert.equal(isActiveSubscriptionStatus("trialing"), true);
+  assert.equal(isActiveSubscriptionStatus("canceled"), false);
+});
+
+test("billing routes bind checkout and portal to verified users and public origin", () => {
+  assert.match(checkoutRoute, /requireVerifiedRequestAuth/);
+  assert.match(checkoutRoute, /parseCheckoutSelection/);
+  assert.match(checkoutRoute, /planPriceId/);
+  assert.match(checkoutRoute, /publicAppOrigin/);
+  assert.match(checkoutRoute, /getOrCreateStripeCustomer/);
+  assert.doesNotMatch(checkoutRoute, /new URL\([^)]*request\.url/);
+  assert.doesNotMatch(checkoutRoute, /unit_amount/);
+  assert.match(portalRoute, /requireOwnedStripeCustomer/);
+  assert.match(portalRoute, /publicAppOrigin/);
+  assert.match(portalRoute, /billingPortalReturnPath/);
+  assert.match(tokenCheckoutRoute, /getOrCreateStripeCustomer/);
+  assert.match(tokenCheckoutRoute, /publicAppOrigin/);
+  assert.match(tokenCheckoutRoute, /idempotencyKey/);
+});
+
+test("webhook handler verifies signatures, mode, and idempotency without leaking internals", () => {
+  assert.match(webhookRoute, /request\.text\(\)/);
+  assert.match(webhookRoute, /constructEvent/);
+  assert.match(webhookRoute, /claimStripeWebhookEvent/);
+  assert.match(webhookRoute, /recordStripeWebhookEvent/);
+  assert.match(webhookRoute, /event\.livemode !== expectedLiveMode/);
+  assert.match(webhookRoute, /Webhook signature verification failed/);
+  assert.doesNotMatch(webhookRoute, /Webhook Error:/);
+  assert.match(billingSyncRoute, /syncOwnedCheckoutSession/);
+  assert.match(tokenSyncRoute, /kind: "tokens"/);
+});
+
+test("token fulfillment checks pack price, amount, and currency before crediting", async () => {
+  const billingServer = await readFile(new URL("./server/stripe-billing.ts", import.meta.url), "utf8");
+  assert.match(billingServer, /session.amount_total !== price.unit_amount/);
+  assert.match(billingServer, /session.currency !== price.currency/);
+  assert.match(billingServer, /credit_token_purchase/);
+  assert.match(billingServer, /syncSubscriptionById/);
+});
+
+const moduleUrl = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+
+async function loadWebhookRoute() {
+  let source = await readFile(new URL("../api/stripe/webhook/route.ts", import.meta.url), "utf8");
+  const replacements = {
+    "next/server": moduleUrl("export const NextResponse = { json: (body, init) => Response.json(body, init) };"),
+    "@/app/lib/stripe": new URL("./stripe.ts", import.meta.url).href,
+    "@/app/lib/server/logger": moduleUrl("export function logServerError() {}"),
+    "@/app/lib/server/stripe-billing": moduleUrl(`
+      export async function claimStripeWebhookEvent(event) {
+        return globalThis.__krythiqWebhookClaim?.(event) ?? "fresh";
+      }
+      export async function processStripeEvent(event) {
+        globalThis.__krythiqWebhookProcessed = (globalThis.__krythiqWebhookProcessed ?? 0) + 1;
+        globalThis.__krythiqLastWebhookEvent = event;
+      }
+      export async function recordStripeWebhookEvent() {}
+    `),
+  };
+  for (const [specifier, target] of Object.entries(replacements)) {
+    source = source.replaceAll(`"${specifier}"`, JSON.stringify(target));
+  }
+  return import(moduleUrl(ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  }).outputText));
+}
+
+test("webhook route rejects bad signatures, mode mismatches, and duplicate events", async () => {
+  const previous = {
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  };
+  process.env.STRIPE_SECRET_KEY = "sk_test_webhook_route";
+  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = "pk_test_webhook_route";
+  process.env.STRIPE_WEBHOOK_SECRET = "whsec_route_secret";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
+
+  const { POST } = await loadWebhookRoute();
+  const stripe = new Stripe("sk_test_webhook_route");
+  const payload = JSON.stringify({
+    id: "evt_duplicate_1",
+    object: "event",
+    type: "ping",
+    livemode: false,
+    data: { object: {} },
+  });
+  const signature = stripe.webhooks.generateTestHeaderString({
+    payload,
+    secret: "whsec_route_secret",
+  });
+
+  try {
+    const missing = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      body: payload,
+    }));
+    assert.equal(missing.status, 400);
+
+    const invalid = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": "t=1,v1=deadbeef" },
+      body: payload,
+    }));
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error, "Webhook signature verification failed.");
+
+    const livePayload = JSON.stringify({
+      id: "evt_live_1",
+      object: "event",
+      type: "ping",
+      livemode: true,
+      data: { object: {} },
+    });
+    const liveSignature = stripe.webhooks.generateTestHeaderString({
+      payload: livePayload,
+      secret: "whsec_route_secret",
+    });
+    const mismatched = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": liveSignature },
+      body: livePayload,
+    }));
+    assert.equal(mismatched.status, 400);
+
+    globalThis.__krythiqWebhookClaim = () => "duplicate";
+    globalThis.__krythiqWebhookProcessed = 0;
+    const duplicate = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }));
+    assert.equal(duplicate.status, 200);
+    assert.deepEqual(await duplicate.json(), { received: true, duplicate: true });
+    assert.equal(globalThis.__krythiqWebhookProcessed, 0);
+
+    globalThis.__krythiqWebhookClaim = () => "fresh";
+    const accepted = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }));
+    assert.equal(accepted.status, 200);
+    assert.equal(globalThis.__krythiqWebhookProcessed, 1);
+  } finally {
+    delete globalThis.__krythiqWebhookClaim;
+    delete globalThis.__krythiqWebhookProcessed;
+    delete globalThis.__krythiqLastWebhookEvent;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("billing UI covers return states, unconfigured env, and mobile checkout", () => {
+  assert.match(billingClient, /checkout=complete|checkoutReturn/);
+  assert.match(billingClient, /\/api\/billing\/sync/);
+  assert.match(billingClient, /Billing is not configured/);
+  assert.match(buyTokensClient, /\/api\/tokens\/sync/);
+  assert.match(settingsBilling, /Payment method needs attention/);
+  assert.doesNotMatch(settingsBilling, /Stripe test payment/);
+  assert.match(appShell, /pathname !== "\/billing"/);
+  assert.match(appShell, /pathname !== "\/buy-tokens"/);
+});

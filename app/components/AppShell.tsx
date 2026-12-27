@@ -310,7 +310,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <DesktopRequired enabled={!isPublicRoute && pathname !== "/scan" && pathname !== "/settings"}>
+    <DesktopRequired enabled={!isPublicRoute && pathname !== "/scan" && pathname !== "/settings" && pathname !== "/billing" && pathname !== "/buy-tokens"}>
     <div className="min-h-screen bg-transparent text-foreground transition-colors">
       <a href="#main-content" className="sr-only z-[100] rounded-md bg-foreground px-4 py-2 text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content

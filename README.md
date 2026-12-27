@@ -189,14 +189,17 @@ GROK_MODEL=grok-4.5
 # Public application URL
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
-# Billing
+# Billing — secret and publishable keys must both be test or both be live
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 STRIPE_SECRET_KEY=sk_test_...
-STRIPE_WEBHOOK_SECRET=
+STRIPE_WEBHOOK_SECRET=whsec_...
 STRIPE_PRICE_PRO=
 STRIPE_PRICE_TEAM=
 STRIPE_PRICE_PRO_YEARLY=
 STRIPE_PRICE_TEAM_YEARLY=
+STRIPE_PRICE_TOKENS_250=
+STRIPE_PRICE_TOKENS_750=
+STRIPE_PRICE_TOKENS_2000=
 TOKEN_ADMIN_GITHUB_LOGIN=your-admin-github-login
 
 # Email notifications
@@ -208,9 +211,10 @@ REFERRAL_SIGNING_SECRET=
 SUPABASE_SERVICE_ROLE_KEY=
 ```
 
-Billing is intentionally test-only. Live Stripe keys and live webhook events
-are rejected. Configure products and prices from the same Stripe test
-environment as the keys.
+Stripe secret and publishable keys must be from the same mode. Test keys
+(`sk_test_` / `pk_test_`) keep checkout in test mode. Live keys (`sk_live_` /
+`pk_live_`) enable real charges. Mixed test/live keys are rejected, and webhook
+events must match the configured mode.
 
 Never expose `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `REFERRAL_SIGNING_SECRET`, or provider API keys through a `NEXT_PUBLIC_` variable.
 
@@ -219,8 +223,8 @@ normalized referral-email hashes and signed opt-out links. Apply the required pr
 50 Tokens for Mid, and 70 Tokens for High coverage. The qualifying
 referral action is the referred user’s first
 successfully completed paid AI action; failed operations are refunded and do not
-qualify. Token purchasing is intentionally not exposed until a payment product
-and fulfillment webhook are configured.
+qualify. Token packs can be purchased from `/buy-tokens` after the matching
+Stripe prices and webhook are configured.
 
 `GITHUB_TOKEN`, Mistral, Stripe, Resend, and service-role credentials are feature-specific. The Supabase public URL and anon key are required for authentication and most dashboard workflows.
 
@@ -283,6 +287,51 @@ npm start
 ```
 
 For production, configure the environment variables above, apply the required Supabase schema and RLS policies, register the Stripe webhook at `/api/stripe/webhook`, and set `NEXT_PUBLIC_SITE_URL` to the public origin.
+
+### Stripe products, prices, and webhooks
+
+Create these Stripe objects in the same mode as the API keys:
+
+| Env var | Stripe object | Type |
+| --- | --- | --- |
+| `STRIPE_PRICE_PRO` | Pro plan | Recurring monthly price |
+| `STRIPE_PRICE_PRO_YEARLY` | Pro plan | Recurring yearly price |
+| `STRIPE_PRICE_TEAM` | Plus plan | Recurring monthly price |
+| `STRIPE_PRICE_TEAM_YEARLY` | Plus plan | Recurring yearly price |
+| `STRIPE_PRICE_TOKENS_250` | 250 Token pack | One-time price |
+| `STRIPE_PRICE_TOKENS_750` | 750 Token pack | One-time price |
+| `STRIPE_PRICE_TOKENS_2000` | 2,000 Token pack | One-time price |
+
+Optional product metadata: `plan_id` of `pro` or `team`, and `features` as a JSON string array.
+
+Point a Stripe webhook endpoint at `https://<your-domain>/api/stripe/webhook` and subscribe to:
+
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `customer.subscription.created`
+- `customer.subscription.updated`
+- `customer.subscription.deleted`
+- `invoice.paid`
+- `invoice.payment_failed`
+- `invoice.payment_action_required`
+
+Enable the Stripe Customer Portal for payment-method updates, invoices, and plan changes. Checkout and portal return URLs use `NEXT_PUBLIC_SITE_URL`.
+
+Webhook handling verifies the raw request body, ignores duplicate `event.id` values when the `stripe_webhook_events` table is present, and always resynchronizes subscription state from Stripe so out-of-order events cannot overwrite newer status. Token packs are credited only after a paid Checkout Session matches the configured pack price, quantity, amount, and currency.
+
+If the private schema does not already include webhook idempotency storage, add:
+
+```sql
+create table if not exists public.stripe_webhook_events (
+  event_id text primary key,
+  event_type text not null,
+  processed_at timestamptz not null default now()
+);
+alter table public.stripe_webhook_events enable row level security;
+```
+
+Keep that table service-role only. Token purchase crediting remains idempotent through `credit_token_purchase` even before this table exists.
 
 Before opening a change, run:
 
