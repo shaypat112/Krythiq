@@ -21,10 +21,11 @@ const jwtDecodeWithoutVerify: RuleValidator = (_match, sourceLine) => {
 };
 
 const githubEventEnvBinding = /^\s*[A-Za-z_][\w-]*:\s*\$\{\{?\s*github\.event\./;
+const executableWorkflowKey = /^\s*(?:run|script|shell)\s*:/i;
 
 const skipGithubEventEnvBinding: RuleValidator = (_match, sourceLine) => {
   if (commentLine.test(sourceLine)) return false;
-  return !githubEventEnvBinding.test(sourceLine);
+  return executableWorkflowKey.test(sourceLine) || !githubEventEnvBinding.test(sourceLine);
 };
 
 export const ruleValidators: Record<string, RuleValidator> = {
