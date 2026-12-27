@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { buildAuthHeaders } from "@/app/lib/http";
 import { useSettings } from "./context";
 import { GhostButton } from "./primitives";
+import { glassCardClass, glassControlClass } from "@/app/lib/glass-surface";
+import { cn } from "@/app/lib/utils";
 import { BentoGrid } from "@/components/ui/bento-grid";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UsageTable } from "@/components/billingsdk/usage-table";
@@ -122,7 +124,7 @@ export function BillingSection() {
         <div className="space-y-6">
           {hasPaymentFailure(summary.subscription?.status) ? (
             <PaymentFailure
-              className="max-w-none border-destructive/30"
+              className={cn(glassCardClass, "max-w-none border-destructive/30")}
               title="Payment method needs attention"
               subtitle="The latest Stripe test payment was not completed."
               message="Open the test billing portal to update the payment method and retry."
@@ -138,19 +140,19 @@ export function BillingSection() {
           ) : null}
 
           <BentoGrid className="auto-rows-auto grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
+            <div className={cn(glassCardClass, "p-5 lg:col-span-2")}>
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Plan</p>
               <p className="mt-3 text-2xl font-semibold">{summary.subscription?.planName ?? "No plan"}</p>
             </div>
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
+            <div className={cn(glassCardClass, "p-5 lg:col-span-2")}>
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Status</p>
               <p className="mt-3 text-2xl font-semibold capitalize">{summary.subscription?.status?.replaceAll("_", " ") ?? "Inactive"}</p>
             </div>
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:col-span-2 lg:col-span-2">
+            <div className={cn(glassCardClass, "p-5 sm:col-span-2 lg:col-span-2")}>
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Balance</p>
               <p className="mt-3 text-2xl font-semibold">{balance === null ? "—" : formatTokens(balance)}</p>
             </div>
-            <div className="rounded-2xl border border-border bg-card p-5 sm:col-span-2 lg:col-span-4">
+            <div className={cn(glassCardClass, "p-5 sm:col-span-2 lg:col-span-4")}>
               <p className="text-sm font-semibold text-foreground">
                 Manage billing
               </p>
@@ -158,21 +160,21 @@ export function BillingSection() {
                 Open the Stripe portal to update payment methods, download
                 invoices, or switch your subscription.
               </p>
-              <GhostButton onClick={openBillingPortal} className="mt-4">
+              <GhostButton onClick={openBillingPortal} className={cn("mt-4", glassControlClass)}>
                 {openingPortal ? "Opening portal…" : "Open billing portal"}
               </GhostButton>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 sm:col-span-2 lg:col-span-2">
+            <div className={cn(glassCardClass, "p-5 sm:col-span-2 lg:col-span-2")}>
               <p className="text-sm font-semibold text-foreground">Purchase a plan</p>
               <p className="mt-1 text-sm text-muted-foreground">Open the secure in-app checkout to compare current Stripe prices and subscribe.</p>
-              <GhostButton className="mt-4" onClick={() => { window.location.href = "/billing"; }}>View plans</GhostButton>
+              <GhostButton className={cn("mt-4", glassControlClass)} onClick={() => { window.location.href = "/billing"; }}>View plans</GhostButton>
             </div>
           </BentoGrid>
 
           <BentoGrid className="auto-rows-auto grid-cols-1 gap-4">
           <UsageTable
-            className="w-full"
+            className={cn(glassCardClass, "w-full")}
             usageHistory={toUsageItems(transactions)}
             title="Recent usage"
             description="Token activity recorded by the secure usage ledger."
@@ -181,7 +183,7 @@ export function BillingSection() {
 
           </BentoGrid>
 
-          {summary.invoices.length ? <InvoiceAnalytics invoices={summary.invoices} /> : null}
+          {summary.invoices.length ? <InvoiceAnalytics invoices={summary.invoices} className={glassCardClass} /> : null}
         </div>
       )}
     </div>
