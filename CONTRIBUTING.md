@@ -47,7 +47,10 @@ npm run lint
 npm run format:check
 npm run typecheck
 npm run test:unit
+NEXT_PUBLIC_SUPABASE_URL=https://krythiq-test.supabase.co \
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=landing-smoke-test \
 npm run build
+npx playwright install chromium
 npm run test:e2e
 ```
 
