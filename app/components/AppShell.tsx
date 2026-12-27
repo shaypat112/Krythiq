@@ -8,6 +8,7 @@ import type { User } from "@supabase/supabase-js";
 import { signInRedirect } from "@/app/lib/cli-session";
 import { createClient } from "@/app/lib/supabase";
 import { buildAuthHeaders } from "@/app/lib/http";
+import { isMobileWorkspacePath } from "@/app/lib/mobile-workspace";
 import { TeamSwitcher } from "./TeamSwitcher";
 import { Button } from "@/components/ui/button";
 import {
@@ -310,7 +311,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <DesktopRequired enabled={!isPublicRoute && pathname !== "/scan" && pathname !== "/settings" && pathname !== "/billing" && pathname !== "/buy-tokens" && !pathname?.startsWith("/scan/") && !pathname?.startsWith("/reports")}>
+    <DesktopRequired enabled={!isPublicRoute && !isMobileWorkspacePath(pathname)}>
     <div className="min-h-screen bg-transparent text-foreground transition-colors">
       <a href="#main-content" className="sr-only z-[100] rounded-md bg-foreground px-4 py-2 text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
