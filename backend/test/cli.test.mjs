@@ -327,6 +327,37 @@ test("custom rules still run alongside the built-in pack", async () => {
   assert.ok(findings.some((finding) => finding.type === "EVAL" && finding.source === "builtin-rules"));
 });
 
+test("EVAL ignores identifiers that only end in eval", async () => {
+  const root = await builtinFixture("const value = retrieval(userInput);\n");
+  const result = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).findings.some((finding) => finding.type === "EVAL"), false);
+});
+
+test("built-in workflow rules scan GitHub Actions YAML files", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "krythiq-workflow-"));
+  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+  await writeFile(path.join(root, ".github", "workflows", "ci.yml"), "on:\n  pull_request_target:\n    types: [opened]\n");
+  const result = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  const finding = JSON.parse(result.stdout).findings.find((item) => item.type === "PULL_REQUEST_TARGET");
+  assert.ok(finding, "expected a built-in workflow finding");
+  assert.equal(finding.source, "builtin-rules");
+});
+
+test("secret matches redact every snippet on the same line", async () => {
+  const root = await builtinFixture('localStorage.setItem("token", "ghp_abcdefghijklmnopqrstuvwxyz1234");\n');
+  const result = run(["scan", ".", ...localOnly, "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  const findings = JSON.parse(result.stdout).findings;
+  assert.ok(findings.some((finding) => finding.type === "GITHUB_TOKEN_EXPOSED"));
+  assert.ok(findings.some((finding) => finding.type === "LOCALSTORAGE_TOKEN"));
+  for (const finding of findings) {
+    assert.equal(finding.snippet, "[redacted]");
+    assert.doesNotMatch(JSON.stringify(finding), /ghp_abcdefghijklmnopqrstuvwxyz1234/);
+  }
+});
+
 test("CLI bundled rules stay in sync with the web scanner ruleset", async () => {
   const webRules = JSON.parse(await readFile(new URL("../../app/lib/scanner/rules/security-rules.json", import.meta.url), "utf8"));
   const cliRules = JSON.parse(await readFile(new URL("../src/rules/security-rules.json", import.meta.url), "utf8"));

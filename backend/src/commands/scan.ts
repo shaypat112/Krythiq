@@ -166,13 +166,17 @@ export async function scanCommand(
 async function discoverFiles(root: string, ignore: string[]) {
   const spinner = ora("Discovering files").start();
 
-  const files = await glob("**/*.{ts,tsx,js,jsx,py,go,rs,java,cs,php}", {
+  const globOptions = {
     cwd: root,
     ignore,
     absolute: true,
     nodir: true,
     follow: false
-  });
+  };
+  const files = [...new Set([
+    ...await glob("**/*.{ts,tsx,js,jsx,py,go,rs,java,cs,php}", globOptions),
+    ...await glob("**/*.{yml,yaml}", { ...globOptions, dot: true }),
+  ])];
 
   spinner.succeed(`Found ${chalk.cyan(files.length)} files`);
 
@@ -215,6 +219,8 @@ async function scanFiles(
 
     const lines = content.split("\n");
     const relativeFile = path.relative(process.cwd(), file);
+    const fileFindingsStart = findings.length;
+    const secretLines = new Set<number>();
 
     for (const rule of builtinRules) {
       const matches = content.matchAll(rule.pattern);
@@ -223,6 +229,7 @@ async function scanFiles(
         const line = content.slice(0, match.index ?? 0).split("\n").length;
         const sourceLine = lines[line - 1]?.trim() ?? "";
         if (rule.validator && !rule.validator(match, sourceLine)) continue;
+        if (rule.category === "secrets") secretLines.add(line);
 
         findings.push({
           file: relativeFile,
@@ -255,6 +262,12 @@ async function scanFiles(
           suggestion: check.suggestion,
           source: "rules"
         });
+      }
+    }
+
+    for (let findingIndex = fileFindingsStart; findingIndex < findings.length; findingIndex++) {
+      if (secretLines.has(findings[findingIndex].line) && findings[findingIndex].snippet) {
+        findings[findingIndex].snippet = "[redacted]";
       }
     }
 

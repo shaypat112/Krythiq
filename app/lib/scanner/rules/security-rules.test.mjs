@@ -40,6 +40,8 @@ test("scanner policy has bounded limits and normalized file selectors", () => {
 
 test("code injection rules match their intended constructs", () => {
   assert.equal(matches("EVAL", "const value = eval(input);").length, 1);
+  assert.equal(matches("EVAL", "const value = retrieval(input);").length, 0);
+  assert.equal(matches("EVAL", "window.eval(input);").length, 1);
   assert.equal(matches("CMD_INJECTION", "child_process.exec(command);").length, 1);
   assert.equal(matches("CMD_INJECTION", "execSync(command);").length, 1);
   assert.equal(matches("SHELL_INJECTION", "subprocess.run(command, shell=True)").length, 1);

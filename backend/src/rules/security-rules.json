@@ -4,7 +4,7 @@
   "rules": [
     {
       "id": "EVAL",
-      "pattern": "eval\\s*\\(",
+      "pattern": "\\beval\\s*\\(",
       "flags": "g",
       "severity": "high",
       "score": 75,

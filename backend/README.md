@@ -97,7 +97,7 @@ Optional missing tools produce warnings. Failed required checks exit 1; `--stric
 
 ## `krythiq scan [path]`
 
-The scan command accepts a directory (default `.`) and discovers `ts`, `tsx`, `js`, `jsx`, `py`, `go`, `rs`, `java`, `cs`, and `php` files. It combines:
+The scan command accepts a directory (default `.`) and discovers `ts`, `tsx`, `js`, `jsx`, `py`, `go`, `rs`, `java`, `cs`, and `php` files, plus `yml` and `yaml` files such as GitHub Actions workflows. It combines:
 
 - the built-in Krythiq rule pack (the same 43 pattern rules used by the web scanner), applied by default;
 - patterns from `.krythiq/rules.json` or `--rules`;
