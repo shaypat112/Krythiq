@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getStripeConfig, getStripeWebhookVerifier } from "@/app/lib/stripe";
+import { stripeWebhookRequiresIdempotency } from "@/app/lib/stripe-webhook";
 import {
   claimStripeWebhookEvent,
+  markStripeWebhookEventFailed,
+  markStripeWebhookEventProcessed,
   processStripeEvent,
-  recordStripeWebhookEvent,
 } from "@/app/lib/server/stripe-billing";
 import { logServerError } from "@/app/lib/server/logger";
 
@@ -50,10 +52,30 @@ export async function POST(request: Request) {
     if (claim === "duplicate") {
       return NextResponse.json({ received: true, duplicate: true });
     }
+    if (claim === "in_progress") {
+      return NextResponse.json(
+        { error: "Webhook event is already being processed." },
+        { status: 409 },
+      );
+    }
+    if (claim === "unavailable" && stripeWebhookRequiresIdempotency()) {
+      return NextResponse.json(
+        { error: "Webhook idempotency storage is required." },
+        { status: 503 },
+      );
+    }
 
-    await processStripeEvent(event);
+    try {
+      await processStripeEvent(event);
+    } catch (error) {
+      if (claim === "fresh") {
+        await markStripeWebhookEventFailed(event);
+      }
+      throw error;
+    }
+
     if (claim === "fresh") {
-      await recordStripeWebhookEvent(event);
+      await markStripeWebhookEventProcessed(event);
     }
     return NextResponse.json({ received: true });
   } catch (error) {

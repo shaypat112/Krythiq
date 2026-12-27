@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { buildHealthReport, healthHttpStatus } from "./health.ts";
-import { interpretStripeWebhookClaim } from "./stripe-webhook.ts";
 
 const secretPattern =
   /sk_(?:test|live)_|pk_(?:test|live)_|whsec_|service-role|price_/i;
@@ -50,6 +49,7 @@ test("health report is ok when required production config is present and never e
   const serialized = JSON.stringify(report);
   assert.equal(report.status, "ok");
   assert.equal(report.checks.stripe.mode, "test");
+  assert.equal(report.checks.stripe.idempotency, "optional");
   assert.equal(report.checks.stripe.prices.yearly, true);
   assert.doesNotMatch(serialized, secretPattern);
   assert.doesNotMatch(
@@ -99,19 +99,19 @@ test("mismatched Stripe keys are reported without treating the app as down", () 
   assert.equal(report.checks.stripe.mode, null);
 });
 
-test("webhook idempotency lookup distinguishes missing tables, duplicates, and failures", () => {
-  assert.equal(interpretStripeWebhookClaim(404, []), "unavailable");
-  assert.equal(interpretStripeWebhookClaim(406, []), "unavailable");
-  assert.equal(interpretStripeWebhookClaim(200, []), "fresh");
-  assert.equal(
-    interpretStripeWebhookClaim(200, [{ event_id: "evt_123" }]),
-    "duplicate",
-  );
-  assert.equal(interpretStripeWebhookClaim(500, []), "error");
-  assert.equal(
-    interpretStripeWebhookClaim(200, { event_id: "evt_123" }),
-    "error",
-  );
+test("health reports whether Stripe webhook idempotency is required", () => {
+  const optional = buildHealthReport({
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon",
+  });
+  assert.equal(optional.checks.stripe.idempotency, "optional");
+
+  const required = buildHealthReport({
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon",
+    STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY: "true",
+  });
+  assert.equal(required.checks.stripe.idempotency, "required");
 });
 
 test("health and cloud routes stay public-safe and authenticated where required", async () => {

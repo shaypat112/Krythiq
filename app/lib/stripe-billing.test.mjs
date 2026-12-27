@@ -220,7 +220,9 @@ test("webhook handler verifies signatures, mode, and idempotency without leaking
   assert.match(webhookRoute, /request\.text\(\)/);
   assert.match(webhookRoute, /constructEvent/);
   assert.match(webhookRoute, /claimStripeWebhookEvent/);
-  assert.match(webhookRoute, /recordStripeWebhookEvent/);
+  assert.match(webhookRoute, /markStripeWebhookEventProcessed/);
+  assert.match(webhookRoute, /markStripeWebhookEventFailed/);
+  assert.match(webhookRoute, /stripeWebhookRequiresIdempotency/);
   assert.match(webhookRoute, /event\.livemode !== expectedLiveMode/);
   assert.match(webhookRoute, /Webhook signature verification failed/);
   assert.doesNotMatch(webhookRoute, /Webhook Error:/);
@@ -254,15 +256,26 @@ async function loadWebhookRoute() {
     "next/server": moduleUrl("export const NextResponse = { json: (body, init) => Response.json(body, init) };"),
     "@/app/lib/stripe": new URL("./stripe.ts", import.meta.url).href,
     "@/app/lib/server/logger": moduleUrl("export function logServerError() {}"),
+    "@/app/lib/stripe-webhook": new URL("./stripe-webhook.ts", import.meta.url).href,
     "@/app/lib/server/stripe-billing": moduleUrl(`
       export async function claimStripeWebhookEvent(event) {
         return globalThis.__krythiqWebhookClaim?.(event) ?? "fresh";
       }
       export async function processStripeEvent(event) {
+        if (globalThis.__krythiqWebhookProcessImpl) {
+          return globalThis.__krythiqWebhookProcessImpl(event);
+        }
         globalThis.__krythiqWebhookProcessed = (globalThis.__krythiqWebhookProcessed ?? 0) + 1;
         globalThis.__krythiqLastWebhookEvent = event;
       }
-      export async function recordStripeWebhookEvent() {}
+      export async function markStripeWebhookEventProcessed(event) {
+        globalThis.__krythiqWebhookMarkedProcessed = (globalThis.__krythiqWebhookMarkedProcessed ?? 0) + 1;
+        globalThis.__krythiqLastProcessedEvent = event;
+      }
+      export async function markStripeWebhookEventFailed(event) {
+        globalThis.__krythiqWebhookMarkedFailed = (globalThis.__krythiqWebhookMarkedFailed ?? 0) + 1;
+        globalThis.__krythiqLastFailedEvent = event;
+      }
     `),
   };
   for (const [specifier, target] of Object.entries(replacements)) {
@@ -279,11 +292,13 @@ test("webhook route rejects bad signatures, mode mismatches, and duplicate event
     NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY: process.env.STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY,
   };
   process.env.STRIPE_SECRET_KEY = "sk_test_webhook_route";
   process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = "pk_test_webhook_route";
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_route_secret";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
+  delete process.env.STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY;
 
   const { POST } = await loadWebhookRoute();
   const stripe = new Stripe("sk_test_webhook_route");
@@ -343,7 +358,37 @@ test("webhook route rejects bad signatures, mode mismatches, and duplicate event
     assert.deepEqual(await duplicate.json(), { received: true, duplicate: true });
     assert.equal(globalThis.__krythiqWebhookProcessed, 0);
 
+    globalThis.__krythiqWebhookClaim = () => "in_progress";
+    const inProgress = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }));
+    assert.equal(inProgress.status, 409);
+    assert.equal(globalThis.__krythiqWebhookProcessed, 0);
+
+    globalThis.__krythiqWebhookClaim = () => "unavailable";
+    const degraded = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }));
+    assert.equal(degraded.status, 200);
+    assert.equal(globalThis.__krythiqWebhookProcessed, 1);
+    assert.equal(globalThis.__krythiqWebhookMarkedProcessed ?? 0, 0);
+
+    process.env.STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY = "true";
+    const required = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }));
+    assert.equal(required.status, 503);
+    assert.equal((await required.json()).error, "Webhook idempotency storage is required.");
+    delete process.env.STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY;
+
     globalThis.__krythiqWebhookClaim = () => "fresh";
+    globalThis.__krythiqWebhookProcessed = 0;
     const accepted = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
       method: "POST",
       headers: { "stripe-signature": signature },
@@ -351,10 +396,83 @@ test("webhook route rejects bad signatures, mode mismatches, and duplicate event
     }));
     assert.equal(accepted.status, 200);
     assert.equal(globalThis.__krythiqWebhookProcessed, 1);
+    assert.equal(globalThis.__krythiqWebhookMarkedProcessed, 1);
+
+    globalThis.__krythiqWebhookProcessImpl = async () => {
+      throw new Error("handler exploded");
+    };
+    const failed = await POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }));
+    assert.equal(failed.status, 500);
+    assert.equal(globalThis.__krythiqWebhookMarkedFailed, 1);
   } finally {
     delete globalThis.__krythiqWebhookClaim;
     delete globalThis.__krythiqWebhookProcessed;
     delete globalThis.__krythiqLastWebhookEvent;
+    delete globalThis.__krythiqWebhookProcessImpl;
+    delete globalThis.__krythiqWebhookMarkedProcessed;
+    delete globalThis.__krythiqWebhookMarkedFailed;
+    delete globalThis.__krythiqLastProcessedEvent;
+    delete globalThis.__krythiqLastFailedEvent;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("concurrent webhook deliveries process a Stripe event only once", async () => {
+  const previous = {
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  };
+  process.env.STRIPE_SECRET_KEY = "sk_test_webhook_route";
+  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = "pk_test_webhook_route";
+  process.env.STRIPE_WEBHOOK_SECRET = "whsec_route_secret";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
+
+  const { POST } = await loadWebhookRoute();
+  const stripe = new Stripe("sk_test_webhook_route");
+  const payload = JSON.stringify({
+    id: "evt_concurrent_route",
+    object: "event",
+    type: "ping",
+    livemode: false,
+    data: { object: {} },
+  });
+  const signature = stripe.webhooks.generateTestHeaderString({
+    payload,
+    secret: "whsec_route_secret",
+  });
+  const claimed = new Set();
+  globalThis.__krythiqWebhookProcessed = 0;
+  globalThis.__krythiqWebhookClaim = async (event) => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (claimed.has(event.id)) return "in_progress";
+    claimed.add(event.id);
+    return "fresh";
+  };
+
+  try {
+    const request = () => POST(new Request("https://www.krythiq.dev/api/stripe/webhook", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }));
+    const [first, second] = await Promise.all([request(), request()]);
+    const statuses = [first.status, second.status].sort();
+    assert.deepEqual(statuses, [200, 409]);
+    assert.equal(globalThis.__krythiqWebhookProcessed, 1);
+  } finally {
+    delete globalThis.__krythiqWebhookClaim;
+    delete globalThis.__krythiqWebhookProcessed;
+    delete globalThis.__krythiqLastWebhookEvent;
+    delete globalThis.__krythiqWebhookMarkedProcessed;
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
