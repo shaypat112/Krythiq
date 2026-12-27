@@ -446,7 +446,7 @@ html[data-ambient-disabled] .ambient-background { display: none; }
     font-weight: 500;
 }
 
-/* Settings > Billing: one frosted-glass surface for the sidebar and cards. */
+/* Settings > Billing: one frosted-glass surface for the cards. */
 .settings-glass {
     --card: rgba(15, 17, 23, 0.55);
     --popover: rgba(15, 17, 23, 0.72);
