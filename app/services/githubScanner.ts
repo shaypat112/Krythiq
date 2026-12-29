@@ -7,7 +7,7 @@ import { scannerPolicy } from "@/app/lib/scanner/rules/registry";
 import { scanLevelConfig, type ScanTier } from "@/app/lib/scanner/scan-levels";
 import type { ScanScope } from "@/app/lib/ai-settings";
 import type { SemanticSimilarityAssessment } from "@/app/lib/code-intelligence";
-import { analyzeFileReachability, detectEngineeringResidue, findingFingerprint, toPersistedCodeGraphReport, type PersistedCodeGraphReport } from "@/app/lib/code-intelligence";
+import { analyzeFileReachability, analyzeFrontend, detectEngineeringResidue, findingFingerprint, toPersistedCodeGraphReport, type PersistedCodeGraphReport } from "@/app/lib/code-intelligence";
 import { analyzersForDepth, depthCapabilities, readScanDepth, runFindingPipeline, type CoverageReport, type ScanDepth } from "@/app/lib/scan-core";
 
 type Severity = "low" | "medium" | "high" | "critical";
@@ -597,10 +597,11 @@ export async function runGitHubScanWithToken(
       ? analyzeFileReachability(analysisFiles, { coverageComplete, cloneDepth: scanDepth === "deep" ? "deep" : "standard", includeArchitecture: scanDepth !== "quick", includeComplexity: scanDepth === "deep" })
       : null;
     const graphFindings = graphAnalysis?.findings ?? [];
+    const frontendFindings = capabilities.frontendRules && scanScope !== "backend" ? analyzeFrontend(analysisFiles) : [];
     const codeGraph: PersistedCodeGraphReport | null = graphAnalysis
       ? toPersistedCodeGraphReport(graphAnalysis, coverageComplete)
       : null;
-    const rawFindings = [...dependencyScan.findings, ...await scanFiles(analysisFiles, options, onProgress), ...graphFindings]
+    const rawFindings = [...dependencyScan.findings, ...await scanFiles(analysisFiles, options, onProgress), ...graphFindings, ...frontendFindings]
       .map(ensureFindingFingerprint);
     const analyzers = analyzersForDepth(scanDepth, scanScope);
     const pipeline = runFindingPipeline({
@@ -827,7 +828,10 @@ async function compareWithBase(input: {
   const baseGraph = input.scanScope === "all" && depthCapabilities(scanDepth).moduleGraph
     ? analyzeFileReachability(files, { coverageComplete: selected.length === eligible.length, cloneDepth: scanDepth === "deep" ? "deep" : "standard", includeArchitecture: scanDepth !== "quick", includeComplexity: scanDepth === "deep" }).findings.map(ensureFindingFingerprint)
     : [];
-  const existingFindingFingerprints = [...new Set([...baseRegex, ...baseGraph].map((finding) => finding.fingerprint!))].sort();
+  const baseFrontend = input.scanScope !== "backend" && depthCapabilities(scanDepth).frontendRules
+    ? analyzeFrontend(files).map(ensureFindingFingerprint)
+    : [];
+  const existingFindingFingerprints = [...new Set([...baseRegex, ...baseGraph, ...baseFrontend].map((finding) => finding.fingerprint!))].sort();
   const existing = new Set(existingFindingFingerprints);
   return {
     schemaVersion: 1 as const,

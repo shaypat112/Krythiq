@@ -4,6 +4,7 @@ export { detectEngineeringResidue } from "./residue";
 export { detectCloneFamilies } from "./clones";
 export { analyzeArchitecture, findCycles, measureCoupling } from "./architecture";
 export { analyzeComplexity } from "./complexity";
+export { analyzeFrontend } from "./frontend";
 export type { SemanticSimilarityAssessment } from "./semantic";
 export { mergeRuntimeEvidence } from "./runtime";
 export type { FindingWithRuntime, RuntimeEvidenceReport, RuntimeFileEvidence } from "./runtime";

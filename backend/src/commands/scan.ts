@@ -17,7 +17,7 @@ import { loadConfig } from "../config.js";
 import { readRegularFile } from "../utils/read-file.js";
 import { publishDashboardScan } from "../utils/dashboard.js";
 import { depthCapabilities, readScanDepth, runFindingPipeline } from "../scan-core/index.js";
-import { analyzeFileReachability } from "../code-intelligence/index.js";
+import { analyzeFileReachability, analyzeFrontend } from "../code-intelligence/index.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -152,6 +152,19 @@ export async function scanCommand(
         includeComplexity: capabilities.complexity,
       })
     : null;
+  const frontendFindings = capabilities.frontendRules
+    ? analyzeFrontend(await loadIntelligenceSources(resolved, rulesScan.sources)).map((finding) => ({
+        file: path.relative(process.cwd(), path.join(resolved, finding.file)) || finding.file,
+        line: finding.line,
+        severity: finding.severity,
+        score: finding.score,
+        type: finding.type,
+        message: finding.message,
+        suggestion: finding.suggestion,
+        snippet: finding.evidence[0],
+        source: "code-graph" as const,
+      }))
+    : [];
   const intelligenceFindings = (intelligence?.findings ?? []).map((finding) => ({
     file: path.relative(process.cwd(), path.join(resolved, finding.file)) || finding.file,
     line: finding.line,
@@ -163,7 +176,7 @@ export async function scanCommand(
     snippet: finding.evidence?.[0],
     source: "code-graph" as const,
   }));
-  const findings = [...rulesFindings, ...engineResult.findings, ...intelligenceFindings];
+  const findings = [...rulesFindings, ...engineResult.findings, ...intelligenceFindings, ...frontendFindings];
 
   const customRulesLoaded = (rules.patterns?.length ?? 0) > 0;
   const analyzersRun = [
@@ -175,6 +188,7 @@ export async function scanCommand(
     ...(intelligence && capabilities.cloneFamilies ? ["clone-families", "near-duplicates"] : []),
     ...(intelligence && (capabilities.architecture || scanDepth !== "quick") ? ["architecture"] : []),
     ...(intelligence && capabilities.complexity ? ["complexity"] : []),
+    ...(capabilities.frontendRules ? ["frontend-rules"] : []),
   ];
   const analyzersSkipped = [
     ...(options.builtinRules === false ? [{ analyzerId: "security-rules", reason: "Built-in rules were disabled." }] : []),
@@ -184,6 +198,7 @@ export async function scanCommand(
     ...(intelligence ? [] : [{ analyzerId: "module-graph", reason: "Module graph analysis is reserved for standard and deep scans." }]),
     ...(capabilities.complexity ? [] : [{ analyzerId: "complexity", reason: "Complexity analysis is reserved for deep scans." }]),
     ...(capabilities.cloneFamilies ? [] : [{ analyzerId: "clone-families", reason: "Clone-family grouping is reserved for deep scans." }]),
+    ...(capabilities.frontendRules ? [] : [{ analyzerId: "frontend-rules", reason: "Frontend rules are reserved for standard and deep scans." }]),
   ];
   const pipeline = runFindingPipeline({
     files: files.map((file) => ({ path: file, content: "" })),

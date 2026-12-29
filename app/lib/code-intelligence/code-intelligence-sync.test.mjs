@@ -15,6 +15,7 @@ const files = [
   "clones.ts",
   "architecture.ts",
   "complexity.ts",
+  "frontend.ts",
   "types.ts",
 ];
 
