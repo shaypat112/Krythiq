@@ -125,7 +125,12 @@ export type CloneFinding = Omit<DuplicateImplementationFinding, "type" | "messag
   confidence: "high" | "medium" | "low";
 };
 
-type DeterministicFinding = ReachabilityFinding | UnusedExportFinding | DuplicateImplementationFinding | CloneFinding;
+export type ArchitectureOrHealthFinding = Omit<CloneFinding, "type" | "score"> & {
+  type: string;
+  score: number;
+};
+
+type DeterministicFinding = ReachabilityFinding | UnusedExportFinding | DuplicateImplementationFinding | CloneFinding | ArchitectureOrHealthFinding;
 
 export type ReachabilityAnalysis = {
   graph: DependencyGraph;
@@ -170,6 +175,8 @@ export type CodeGraphOptions = {
   coverageComplete?: boolean;
   cloneDepth?: "standard" | "deep";
   minCloneTokens?: number;
+  includeArchitecture?: boolean;
+  includeComplexity?: boolean;
 };
 
 export type PathAliasRule = {

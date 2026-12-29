@@ -7,6 +7,8 @@ import { findingFingerprint } from "./report.ts";
 import { detectUnusedExports } from "./symbols.ts";
 import { detectStructuralDuplicates } from "./duplicates.ts";
 import { detectCloneFamilies } from "./clones.ts";
+import { analyzeArchitecture } from "./architecture.ts";
+import { analyzeComplexity } from "./complexity.ts";
 import type { AnalysisDiagnostic, CodeGraphOptions, ReachabilityAnalysis, SourceInput } from "./types.ts";
 
 export function analyzeFileReachability(files: SourceInput[], options: CodeGraphOptions = {}): ReachabilityAnalysis {
@@ -93,5 +95,11 @@ export function analyzeFileReachability(files: SourceInput[], options: CodeGraph
           options: { includeNear: true, includeResponsibility: true, minCloneTokens: options.minCloneTokens ?? 12 },
         }).findings
       : detectStructuralDuplicates({ graph, reachable, diagnostics });
-  return { graph, entryPoints, reachable, findings: [...fileFindings, ...exportFindings, ...duplicateFindings] as ReachabilityAnalysis["findings"], diagnostics };
+  const architectureFindings = options.cloneDepth === "deep" || options.includeArchitecture
+    ? analyzeArchitecture({ graph, reachable, diagnostics }).findings
+    : [];
+  const complexityFindings = options.cloneDepth === "deep" || options.includeComplexity
+    ? analyzeComplexity(normalizedFiles).findings
+    : [];
+  return { graph, entryPoints, reachable, findings: [...fileFindings, ...exportFindings, ...duplicateFindings, ...architectureFindings, ...complexityFindings] as ReachabilityAnalysis["findings"], diagnostics };
 }
