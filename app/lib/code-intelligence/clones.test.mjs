@@ -130,6 +130,29 @@ export async function loadSettings(file) {
   assert.ok(overlap.every((finding) => finding.autoFixSafe === false));
 });
 
+test("a renamed copy still joins a family that already has exact clones", () => {
+  const result = analyze([
+    file("a.ts", exactA),
+    file("b.ts", exactA.replace("formatName", "formatCopy")),
+    file("c.ts", renamed),
+  ]);
+  const related = result.findings.filter((finding) => finding.type === "EXACT_DUPLICATE_CLONE" || finding.type === "DUPLICATE_IMPLEMENTATION_CANDIDATE" || finding.type === "NEAR_DUPLICATE_CLONE");
+  assert.ok(related.some((finding) => finding.file === "c.ts" || finding.relatedLocations.some((location) => location.file === "c.ts")));
+});
+
+test("regex literals keep internal whitespace during exact clone matching", () => {
+  const left = `export function matchValue(input) {
+    const pattern = /[ a]/;
+    return pattern.test(input) && input.length > 0 && input !== "skip";
+  }`;
+  const right = `export function matchCopy(input) {
+    const pattern = /[a]/;
+    return pattern.test(input) && input.length > 0 && input !== "skip";
+  }`;
+  const result = analyze([file("a.ts", left), file("b.ts", right)]);
+  assert.equal(result.findings.filter((finding) => finding.type === "EXACT_DUPLICATE_CLONE").length, 0);
+});
+
 test("detectCloneFamilies reports methodology and extent", () => {
   const analysis = analyzeFileReachability([
     file("package.json", JSON.stringify({ main: "./index.ts" })),
