@@ -114,6 +114,14 @@ test("identical findings from multiple analyzers merge and keep contributing evi
   assert.equal(merged[0].evidence.length >= 2, true);
 });
 
+test("redacted secrets on different lines stay separate findings", () => {
+  const merged = normalizeAndDedupe([
+    { file: "src/secrets.ts", line: 2, severity: "critical", type: "HARDCODED_SECRET", message: "Secret detected", snippet: "[redacted]", source: "regex", category: "secrets" },
+    { file: "src/secrets.ts", line: 8, severity: "critical", type: "HARDCODED_SECRET", message: "Secret detected", snippet: "[redacted]", source: "regex", category: "secrets" },
+  ]);
+  assert.equal(merged.length, 2);
+});
+
 test("unrelated findings are not merged just because their text looks similar", () => {
   const merged = dedupeFindings([
     normalizeFinding({ file: "a.ts", line: 1, severity: "high", type: "EVAL", message: "Avoid eval", snippet: "eval(a)", source: "regex" }),

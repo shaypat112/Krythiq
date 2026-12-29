@@ -67,6 +67,7 @@ test("offline scans report coverage and keep JSON machine-readable", async () =>
   assert.equal(body.findings.some((finding) => finding.type === "EVAL"), true);
   assert.equal(body.coverage.depth, "quick");
   assert.equal(typeof body.coverage.counts.read, "number");
+  assert.equal(body.coverage.analyzersRun.includes("module-graph"), false);
   assert.equal(body.aiSummary, null);
 });
 

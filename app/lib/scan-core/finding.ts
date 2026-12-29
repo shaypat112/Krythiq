@@ -184,10 +184,9 @@ function sameUnderlyingIssue(left: SharedFinding, right: SharedFinding) {
   if (left.ruleId !== right.ruleId || left.file !== right.file) return false;
   if ((left.affectedSymbol ?? "") !== (right.affectedSymbol ?? "")) return false;
   if (left.advisoryId && right.advisoryId && left.advisoryId !== right.advisoryId) return false;
-  if (left.startLine === right.startLine) return true;
-  const leftSnippet = left.snippet?.trim();
-  const rightSnippet = right.snippet?.trim();
-  return Boolean(leftSnippet && rightSnippet && leftSnippet === rightSnippet);
+  const leftEnd = Math.max(left.startLine, left.endLine);
+  const rightEnd = Math.max(right.startLine, right.endLine);
+  return left.startLine <= rightEnd && right.startLine <= leftEnd;
 }
 
 export function dedupeFindings(findings: SharedFinding[]) {

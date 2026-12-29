@@ -27,8 +27,11 @@ export type ScanPipelineInput = {
   skippedLimitFiles?: string[];
   failedReadFiles?: string[];
   unsupportedFiles?: string[];
+  read?: number;
   parsed?: number;
   analyzerFailures?: number;
+  analyzersRun?: string[];
+  analyzersSkipped?: Array<{ analyzerId: string; reason: string }>;
   dependencyCoverage?: DependencyCoverage;
   advisoryFreshness?: AdvisoryFreshness;
   findings: LegacyFindingInput[];
@@ -66,8 +69,8 @@ export function runFindingPipeline(input: ScanPipelineInput): ScanPipelineResult
   const counts = emptyCoverageCounts();
   counts.discovered = input.discovered ?? input.files.length;
   counts.eligible = input.eligible ?? input.files.length;
-  counts.read = input.files.length;
-  counts.parsed = input.parsed ?? input.files.length;
+  counts.read = input.read ?? input.files.length;
+  counts.parsed = input.parsed ?? counts.read;
   counts.skippedByPolicy = input.skippedByPolicy ?? 0;
   counts.skippedByLimits = input.skippedByLimits ?? 0;
   counts.unsupported = input.unsupported ?? 0;
@@ -94,8 +97,8 @@ export function runFindingPipeline(input: ScanPipelineInput): ScanPipelineResult
       checkedAt: null,
       detail: "No advisory lookup was recorded for this scan.",
     },
-    analyzersRun: analyzers.analyzersRun,
-    analyzersSkipped: analyzers.analyzersSkipped,
+    analyzersRun: input.analyzersRun ?? analyzers.analyzersRun,
+    analyzersSkipped: input.analyzersSkipped ?? analyzers.analyzersSkipped,
     extraReasons: input.extraReasons,
   });
 

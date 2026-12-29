@@ -135,13 +135,30 @@ export async function scanCommand(
   for (const warning of engineResult.warnings) console.error(chalk.yellow(warning));
   const findings = [...rulesFindings, ...engineResult.findings];
 
+  const analyzersRun = [
+    ...(options.builtinRules === false ? [] : ["security-rules"]),
+    "custom-rules",
+    ...(offline || options.semgrep === false ? [] : ["semgrep"]),
+    ...(offline || options.audit === false ? [] : ["npm-audit"]),
+  ];
+  const analyzersSkipped = [
+    ...(options.builtinRules === false ? [{ analyzerId: "security-rules", reason: "Built-in rules were disabled." }] : []),
+    ...(offline || options.semgrep === false ? [{ analyzerId: "semgrep", reason: offline ? "Offline mode skipped Semgrep." : "Semgrep was disabled." }] : []),
+    ...(offline || options.audit === false ? [{ analyzerId: "npm-audit", reason: offline ? "Offline mode skipped npm audit." : "npm audit was disabled." }] : []),
+    { analyzerId: "module-graph", reason: "The CLI scan in this release does not run module-graph analysis." },
+    { analyzerId: "complexity", reason: "The CLI scan in this release does not run complexity analysis." },
+  ];
   const pipeline = runFindingPipeline({
     files: files.map((file) => ({ path: file, content: "" })),
     scope: "all",
     depth: scanDepth,
     discovered: files.length,
     eligible: files.length,
+    read: files.length - rulesScan.skipped,
+    parsed: files.length - rulesScan.skipped,
     failedReads: rulesScan.skipped,
+    analyzersRun,
+    analyzersSkipped,
     findings: findings.map((finding) => ({ ...finding, line: finding.line })),
     dependencyCoverage: {
       status: offline || options.audit === false ? "offline" : "checked",
