@@ -63,13 +63,19 @@ export function detectCloneFamilies(input: {
   const units = collectCloneUnits(input.files, input.graph, input.reachable, minCloneTokens);
   const families: CloneFamily[] = [];
 
-  families.push(...groupByHash(units, "exact", (unit) => unit.exactHash, "Exact token identity after comment and whitespace normalization."));
-  families.push(...groupByHash(
-    units.filter((unit) => !families.some((family) => family.members.some((member) => sameMember(member, unit)))),
+  const renamedFamilies = groupByHash(
+    units,
     "renamed",
     (unit) => unit.renamedHash,
     "Parser-aware identifier and literal normalization that preserves operators and control flow.",
-  ));
+  ).map((family) => {
+    const members = units.filter((unit) => family.members.some((member) => sameMember(member, unit)));
+    const exact = members.every((unit) => unit.exactHash === members[0].exactHash);
+    return exact
+      ? toFamily(members, "exact", 1, members[0].tokenCount, "Exact token identity after comment and whitespace normalization.")
+      : family;
+  });
+  families.push(...renamedFamilies);
 
   if (input.options?.includeNear !== false) {
     families.push(...detectNearClones(units, families, nearSimilarity, minCloneTokens));
@@ -172,14 +178,17 @@ function groupByHash(units: CloneUnit[], category: CloneCategory, key: (unit: Cl
     .map((group) => toFamily(group, category, 1, group[0].tokenCount, methodology));
 }
 
+const MAX_BUCKET_SIZE = 40;
+const MAX_PAIR_COMPARISONS = 4_000;
+
 function detectNearClones(units: CloneUnit[], existing: CloneFamily[], threshold: number, minCloneTokens: number) {
   const claimed = new Set(existing.flatMap((family) => family.members.map(memberKey)));
-  const candidates = units.filter((unit) => !claimed.has(memberKey(unit)));
+  const candidates = units;
   const index = new Map<string, number[]>();
   candidates.forEach((unit, position) => {
     for (const shingle of unit.shingles) {
       const bucket = index.get(shingle) ?? [];
-      bucket.push(position);
+      if (bucket.length < MAX_BUCKET_SIZE) bucket.push(position);
       index.set(shingle, bucket);
     }
   });
@@ -193,17 +202,22 @@ function detectNearClones(units: CloneUnit[], existing: CloneFamily[], threshold
   };
   const scores = new Map<string, number>();
 
+  let comparisons = 0;
   for (let i = 0; i < candidates.length; i += 1) {
     const seen = new Set<number>();
     for (const shingle of candidates[i].shingles) {
       for (const other of index.get(shingle) ?? []) {
         if (other <= i || seen.has(other)) continue;
         seen.add(other);
-        const similarity = Math.max(
+        comparisons += 1;
+        if (comparisons > MAX_PAIR_COMPARISONS) break;
+        const shingleScore = Math.max(
           shingleSimilarity(candidates[i].shingles, candidates[other].shingles),
           shingleContainment(candidates[i].shingles, candidates[other].shingles),
-          tokenOverlap(candidates[i].renamedTokens, candidates[other].renamedTokens),
         );
+        const similarity = shingleScore >= threshold
+          ? shingleScore
+          : Math.max(shingleScore, tokenOverlap(candidates[i].renamedTokens, candidates[other].renamedTokens));
         if (similarity < threshold) continue;
         if (Math.min(candidates[i].tokenCount, candidates[other].tokenCount) < minCloneTokens) continue;
         union(i, other);
@@ -224,10 +238,12 @@ function detectNearClones(units: CloneUnit[], existing: CloneFamily[], threshold
     .filter((group) => group.length >= 2)
     .map((group) => {
       const members = group.map((index) => candidates[index]);
+      if (members.every((member) => claimed.has(memberKey(member)))) return null;
       const pairScores = group.flatMap((left, leftIndex) => group.slice(leftIndex + 1).map((right) => scores.get(`${Math.min(left, right)}:${Math.max(left, right)}`) ?? threshold));
       const similarity = pairScores.reduce((sum, value) => sum + value, 0) / pairScores.length;
       return toFamily(members, "near", similarity, Math.min(...members.map((member) => member.tokenCount)), "Winnowed renamed-token shingles with Jaccard candidate scoring.");
-    });
+    })
+    .filter((family): family is CloneFamily => family !== null);
 }
 
 function detectResponsibilityOverlap(units: CloneUnit[], existing: CloneFamily[]) {
@@ -287,9 +303,12 @@ function tokenize(source: string, scriptKind: ts.ScriptKind, mode: "exact" | "re
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, languageVariant, source);
   const tokens: string[] = [];
   for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    if (token === ts.SyntaxKind.SlashToken || token === ts.SyntaxKind.SlashEqualsToken) {
+      token = scanner.reScanSlashToken();
+    }
     if (mode === "renamed") {
       if (token === ts.SyntaxKind.Identifier) tokens.push("$id");
-      else if (token === ts.SyntaxKind.StringLiteral || token === ts.SyntaxKind.NoSubstitutionTemplateLiteral) tokens.push("$str");
+      else if (token === ts.SyntaxKind.StringLiteral || token === ts.SyntaxKind.NoSubstitutionTemplateLiteral || token === ts.SyntaxKind.RegularExpressionLiteral) tokens.push("$str");
       else if (token === ts.SyntaxKind.NumericLiteral || token === ts.SyntaxKind.BigIntLiteral) tokens.push("$num");
       else tokens.push(ts.tokenToString(token) ?? scanner.getTokenText());
     } else {
