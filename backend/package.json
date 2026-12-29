@@ -58,6 +58,7 @@
     "inquirer": "^14.3.2",
     "ora": "^9.4.1",
     "strip-ansi": "^7.2.0",
+    "typescript": "^5.9.3",
     "update-notifier": "^7.3.1"
   },
   "devDependencies": {

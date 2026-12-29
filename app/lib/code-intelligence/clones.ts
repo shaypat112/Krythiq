@@ -155,7 +155,7 @@ function collectCloneUnits(files: SourceInput[], graph: DependencyGraph, reachab
             imports: moduleFacts.edges.flatMap((edge) => edge.specifier ? [edge.specifier] : []),
             calls: collectCalls(node),
             generated: moduleFacts.generated,
-            boilerplate: isBoilerplate(name, exactTokens),
+            boilerplate: isBoilerplate(name),
           });
         }
       }
@@ -404,7 +404,7 @@ function isNoisyPath(filePath: string) {
   return /(?:^|\/)(?:fixtures?|__fixtures__|__mocks__|vendor|generated|__generated__)(?:\/|$)/i.test(filePath);
 }
 
-function isBoilerplate(name: string, tokens: string[]) {
+function isBoilerplate(name: string) {
   return /^(?:constructor|render|ngOnInit|componentDidMount)$/.test(name);
 }
 
