@@ -8,6 +8,7 @@ import { scanLevelConfig, type ScanTier } from "@/app/lib/scanner/scan-levels";
 import type { ScanScope } from "@/app/lib/ai-settings";
 import type { SemanticSimilarityAssessment } from "@/app/lib/code-intelligence";
 import { analyzeFileReachability, detectEngineeringResidue, findingFingerprint, toPersistedCodeGraphReport, type PersistedCodeGraphReport } from "@/app/lib/code-intelligence";
+import { analyzersForDepth, depthCapabilities, readScanDepth, runFindingPipeline, type CoverageReport, type ScanDepth } from "@/app/lib/scan-core";
 
 type Severity = "low" | "medium" | "high" | "critical";
 
@@ -20,6 +21,8 @@ export type ScanOptions = {
   ignore?: string[];
   scanTier?: ScanTier;
   scanScope?: ScanScope;
+  scanDepth?: ScanDepth;
+  offline?: boolean;
   baseRef?: string;
 };
 
@@ -47,6 +50,17 @@ export type Finding = {
   changeStatus?: "new" | "existing" | "not-compared";
   relatedLocations?: Array<{ file: string; symbol: string; line: number }>;
   relatedFindingFingerprints?: string[];
+  ruleId?: string;
+  title?: string;
+  summary?: string;
+  startLine?: number;
+  endLine?: number;
+  affectedSymbol?: string;
+  recommendation?: string;
+  analyzerId?: string;
+  deterministic?: boolean;
+  remediationEffort?: "low" | "medium" | "high";
+  contributingAnalyzers?: Array<{ analyzerId: string; ruleId: string; evidence: Array<{ kind: string; detail: string; file?: string; startLine?: number; endLine?: number }> }>;
   semanticReview?: SemanticSimilarityAssessment;
   runtimeEvidence?: {
     status: "observed" | "not-observed" | "no-data";
@@ -167,10 +181,20 @@ function dependencyQueries(files: RepositoryFile[]) {
   return queries.slice(0, 200);
 }
 
-async function scanKnownDependencies(files: RepositoryFile[], onProgress?: ScanProgress): Promise<Finding[]> {
+async function scanKnownDependencies(files: RepositoryFile[], onProgress?: ScanProgress, offline = false): Promise<{
+  findings: Finding[];
+  status: "checked" | "skipped" | "unavailable" | "offline";
+  packagesQueried: number;
+  manifestsFound: number;
+}> {
   const queries = dependencyQueries(files);
+  const manifestsFound = files.filter((file) => /(?:^|\/)(?:package-lock\.json|requirements\.txt|go\.mod)$/.test(file.path)).length;
+  if (offline) {
+    onProgress?.("dependencies", "Offline mode skipped live OSV advisory lookup.");
+    return { findings: [], status: "offline", packagesQueried: 0, manifestsFound };
+  }
   onProgress?.("dependencies", queries.length ? `Checking ${queries.length} pinned package versions against OSV.` : "No supported pinned dependency versions were found.");
-  if (!queries.length) return [];
+  if (!queries.length) return { findings: [], status: "skipped", packagesQueried: 0, manifestsFound };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);
   try {
@@ -182,26 +206,31 @@ async function scanKnownDependencies(files: RepositoryFile[], onProgress?: ScanP
     });
     if (!response.ok) {
       onProgress?.("dependencies", "OSV dependency data was unavailable; continuing with repository checks.");
-      return [];
+      return { findings: [], status: "unavailable", packagesQueried: queries.length, manifestsFound };
     }
     const payload = await response.json() as { results?: Array<{ vulns?: Array<{ id: string; summary?: string }> }> };
-    return (payload.results ?? []).flatMap((result, index) => (result.vulns ?? []).slice(0, 10).map((vulnerability) => ({
-      file: queries[index]?.file ?? "dependency manifest",
-      line: 1,
-      severity: "high" as const,
-      score: 75,
-      type: "DEPENDENCY_VULNERABILITY",
-      message: vulnerability.summary ?? `Known vulnerability in ${queries[index]?.package.name}`,
-      suggestion: `Upgrade ${queries[index]?.package.name} from ${queries[index]?.version} to a patched release after reviewing the advisory.`,
-      source: "regex" as const,
-      category: "code" as const,
-      confidence: "high" as const,
-      advisoryId: vulnerability.id,
-      technicalDetails: `OSV reports ${vulnerability.id} for ${queries[index]?.package.name}@${queries[index]?.version}.`,
-    })));
+    return {
+      findings: (payload.results ?? []).flatMap((result, index) => (result.vulns ?? []).slice(0, 10).map((vulnerability) => ({
+        file: queries[index]?.file ?? "dependency manifest",
+        line: 1,
+        severity: "high" as const,
+        score: 75,
+        type: "DEPENDENCY_VULNERABILITY",
+        message: vulnerability.summary ?? `Known vulnerability in ${queries[index]?.package.name}`,
+        suggestion: `Upgrade ${queries[index]?.package.name} from ${queries[index]?.version} to a patched release after reviewing the advisory.`,
+        source: "regex" as const,
+        category: "code" as const,
+        confidence: "high" as const,
+        advisoryId: vulnerability.id,
+        technicalDetails: `OSV reports ${vulnerability.id} for ${queries[index]?.package.name}@${queries[index]?.version}.`,
+      }))),
+      status: "checked",
+      packagesQueried: queries.length,
+      manifestsFound,
+    };
   } catch {
     onProgress?.("dependencies", "OSV dependency data was unavailable; continuing with repository checks.");
-    return [];
+    return { findings: [], status: "unavailable", packagesQueried: queries.length, manifestsFound };
   } finally {
     clearTimeout(timeout);
   }
@@ -515,25 +544,32 @@ export async function runGitHubScanWithToken(
     );
     const ignore = new Set([...scannerPolicy.defaultIgnoreDirectories, ...(options.ignore ?? [])]);
     const scanScope = options.scanScope ?? "all";
-    const eligibleBlobs = tree.tree.filter((entry) => {
+    const scanDepth = readScanDepth(options.scanDepth) ?? "standard";
+    const capabilities = depthCapabilities(scanDepth);
+    const discoveredBlobs = tree.tree.filter((entry) => entry.type === "blob");
+    const eligibleBlobs = discoveredBlobs.filter((entry) => {
       const isManifest = manifests.includes(entry.path);
       const isResolutionConfig = /(?:^|\/)(?:package\.json|tsconfig(?:\.[^/]+)?\.json|jsconfig(?:\.[^/]+)?\.json)$/i.test(entry.path);
       const sizeLimit = isManifest ? Math.min(5 * 1024 * 1024, scannerPolicy.limits.maxScanBytes) : scannerPolicy.limits.maxFileBytes;
-      return entry.type === "blob" &&
-        (entry.size ?? sizeLimit + 1) <= sizeLimit &&
+      return (entry.size ?? sizeLimit + 1) <= sizeLimit &&
         (shouldScanFile(entry.path, ignore) || isManifest || isResolutionConfig) &&
         (isManifest || isResolutionConfig || shouldIncludeInScope(entry.path, scanScope));
     });
+    const skippedLimitFiles: string[] = [];
     const blobs: typeof eligibleBlobs = [];
     let selectedBytes = 0;
     const tierFileLimit = scanLevelConfig[options.scanTier ?? "mid"].maxFiles;
     for (const blob of eligibleBlobs) {
       const blobBytes = blob.size ?? 0;
-      if (blobs.length >= Math.min(tierFileLimit, scannerPolicy.limits.maxFiles) || selectedBytes + blobBytes > scannerPolicy.limits.maxScanBytes) break;
+      if (blobs.length >= Math.min(tierFileLimit, scannerPolicy.limits.maxFiles) || selectedBytes + blobBytes > scannerPolicy.limits.maxScanBytes) {
+        skippedLimitFiles.push(blob.path);
+        continue;
+      }
       blobs.push(blob);
       selectedBytes += blobBytes;
     }
     const files: RepositoryFile[] = [];
+    const failedReadFiles: string[] = [];
     for (let index = 0; index < blobs.length; index += 10) {
       const batch = blobs.slice(index, index + 10);
       const loaded = await Promise.all(batch.map(async (blob) => {
@@ -545,26 +581,76 @@ export async function runGitHubScanWithToken(
         if (data.encoding !== "base64") return null;
         return { path: blob.path, content: Buffer.from(data.content.replace(/\n/g, ""), "base64").toString("utf8") };
       }));
-      files.push(...loaded.filter((file): file is RepositoryFile => file !== null));
+      loaded.forEach((file, batchIndex) => {
+        if (file) files.push(file);
+        else failedReadFiles.push(batch[batchIndex]?.path ?? "unknown");
+      });
     }
     const analysisFiles = files.filter((file) =>
       shouldIncludeInScope(file.path, scanScope),
     );
-    const dependencyFindings =
-      scanScope === "frontend"
-        ? []
-        : await scanKnownDependencies(files, onProgress);
-    const coverageComplete = blobs.length === eligibleBlobs.length;
-    const graphAnalysis = scanScope === "all"
+    const dependencyScan = scanScope === "frontend" || !capabilities.dependencyAdvisories
+      ? { findings: [] as Finding[], status: "skipped" as const, packagesQueried: 0, manifestsFound: 0 }
+      : await scanKnownDependencies(files, onProgress, options.offline === true);
+    const coverageComplete = skippedLimitFiles.length === 0 && failedReadFiles.length === 0;
+    const graphAnalysis = scanScope === "all" && capabilities.moduleGraph
       ? analyzeFileReachability(analysisFiles, { coverageComplete })
       : null;
     const graphFindings = graphAnalysis?.findings ?? [];
     const codeGraph: PersistedCodeGraphReport | null = graphAnalysis
       ? toPersistedCodeGraphReport(graphAnalysis, coverageComplete)
       : null;
-    const findings = [...dependencyFindings, ...await scanFiles(analysisFiles, options, onProgress), ...graphFindings]
-      .map(ensureFindingFingerprint)
-      .sort((a, b) => b.score - a.score);
+    const rawFindings = [...dependencyScan.findings, ...await scanFiles(analysisFiles, options, onProgress), ...graphFindings]
+      .map(ensureFindingFingerprint);
+    const analyzers = analyzersForDepth(scanDepth, scanScope);
+    const pipeline = runFindingPipeline({
+      files: analysisFiles,
+      scope: scanScope,
+      depth: scanDepth,
+      discovered: discoveredBlobs.length,
+      eligible: eligibleBlobs.length,
+      skippedByPolicy: Math.max(0, discoveredBlobs.length - eligibleBlobs.length),
+      skippedByLimits: skippedLimitFiles.length,
+      failedReads: failedReadFiles.length,
+      skippedLimitFiles,
+      failedReadFiles,
+      parsed: analysisFiles.length,
+      findings: rawFindings,
+      dependencyCoverage: {
+        status: dependencyScan.status,
+        manifestsFound: dependencyScan.manifestsFound,
+        packagesQueried: dependencyScan.packagesQueried,
+        detail: dependencyScan.status === "unavailable"
+          ? "OSV advisory lookup failed; dependency results are incomplete."
+          : dependencyScan.status === "offline"
+            ? "Offline mode skipped live advisory lookup."
+            : dependencyScan.status === "skipped"
+              ? "No dependency advisory lookup ran for this scan."
+              : `Queried ${dependencyScan.packagesQueried} pinned package versions.`,
+      },
+      advisoryFreshness: {
+        source: dependencyScan.status === "checked" || dependencyScan.status === "unavailable" ? "osv" : "none",
+        status: dependencyScan.status === "checked" ? "fresh" : dependencyScan.status === "unavailable" ? "unavailable" : dependencyScan.status === "offline" ? "offline" : "not-applicable",
+        checkedAt: dependencyScan.status === "checked" ? new Date().toISOString() : null,
+        detail: dependencyScan.status === "unavailable"
+          ? "OSV was unreachable."
+          : dependencyScan.status === "offline"
+            ? "Live advisory lookup was disabled for this scan."
+            : dependencyScan.status === "checked"
+              ? "OSV query completed."
+              : "No advisory lookup was required.",
+      },
+    });
+    const findings: Finding[] = pipeline.legacyFindings.map((finding, index) => ({
+      ...rawFindings.find((item) => item.fingerprint === finding.fingerprint) ?? rawFindings[index],
+      ...finding,
+      source: (rawFindings.find((item) => item.fingerprint === finding.fingerprint)?.source ?? finding.source) as Finding["source"],
+    })).sort((a, b) => b.score - a.score);
+    const coverage: CoverageReport = {
+      ...pipeline.coverage,
+      analyzersRun: analyzers.analyzersRun,
+      analyzersSkipped: analyzers.analyzersSkipped,
+    };
     const comparison = options.baseRef
       ? await compareWithBase({
           baseRef: options.baseRef,
@@ -588,7 +674,10 @@ export async function runGitHubScanWithToken(
         findings.filter((finding): finding is Finding & { fingerprint: string } => Boolean(finding.fingerprint)),
         comparison.changedFiles,
       );
-      findings.push(...residueFindings);
+      findings.push(...residueFindings.map((finding) => {
+        const normalized = runFindingPipeline({ files: analysisFiles, scope: scanScope, depth: scanDepth, findings: [finding] }).legacyFindings[0];
+        return { ...finding, ...normalized, source: finding.source } as Finding;
+      }));
       comparison.newFindingFingerprints.push(...residueFindings.map((finding) => finding.fingerprint));
       comparison.newFindingFingerprints.sort();
       findings.sort((a, b) => changeRank(a.changeStatus) - changeRank(b.changeStatus) || b.score - a.score);
@@ -609,6 +698,8 @@ export async function runGitHubScanWithToken(
         content: file.content,
       })),
       codeGraph,
+      coverage,
+      scanDepth,
       revision: { headSha: tree.sha, baseSha: comparison?.baseSha ?? null, mode: comparison ? "change" as const : "full" as const },
       comparison,
     };
@@ -732,7 +823,8 @@ async function compareWithBase(input: {
     files.push(...loaded.filter((file): file is RepositoryFile => file !== null));
   }
   const baseRegex = (await scanFiles(files, input.options)).map(ensureFindingFingerprint);
-  const baseGraph = input.scanScope === "all"
+  const scanDepth = readScanDepth(input.options.scanDepth) ?? "standard";
+  const baseGraph = input.scanScope === "all" && depthCapabilities(scanDepth).moduleGraph
     ? analyzeFileReachability(files, { coverageComplete: selected.length === eligible.length }).findings.map(ensureFindingFingerprint)
     : [];
   const existingFindingFingerprints = [...new Set([...baseRegex, ...baseGraph].map((finding) => finding.fingerprint!))].sort();

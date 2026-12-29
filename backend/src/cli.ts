@@ -18,7 +18,7 @@ export async function runCli() {
   const pkg = require("../package.json");
 
   // Check for updates in background (non-blocking)
-  if (!["doctor", "report"].includes(process.argv[2] ?? "")) checkUpdate(pkg.name, pkg.version);
+  if (!["doctor", "report"].includes(process.argv[2] ?? "") && !process.argv.includes("--offline")) checkUpdate(pkg.name, pkg.version);
 
   const program = new Command();
 
@@ -64,7 +64,10 @@ export async function runCli() {
     .option("--save", "save this free static scan to Krythiq.dev Recent Scans")
     .option("--publish", "publish scan summary to Supabase scan_history")
     .option("--ai", "enable a Mistral remediation summary")
+    .option("--no-ai", "disable AI even if config or environment enables it")
     .option("--ai-model <model>", "Mistral model name", "mistral-large-latest")
+    .addOption(new Option("--depth <level>", "deterministic scan depth").choices(["quick", "standard", "deep"]).default("standard"))
+    .option("--offline", "run a local scan with no network lookups, publishing, or hosted AI")
     .action(scanCommand);
 
   program
