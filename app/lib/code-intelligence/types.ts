@@ -118,7 +118,14 @@ export type DuplicateImplementationFinding = Omit<ReachabilityFinding,
   relatedLocations: Array<{ file: string; symbol: string; line: number }>;
 };
 
-type DeterministicFinding = ReachabilityFinding | UnusedExportFinding | DuplicateImplementationFinding;
+export type CloneFinding = Omit<DuplicateImplementationFinding, "type" | "message" | "score" | "confidence"> & {
+  type: "EXACT_DUPLICATE_CLONE" | "NEAR_DUPLICATE_CLONE" | "RESPONSIBILITY_OVERLAP_CANDIDATE" | "DUPLICATE_IMPLEMENTATION_CANDIDATE";
+  message: string;
+  score: number;
+  confidence: "high" | "medium" | "low";
+};
+
+type DeterministicFinding = ReachabilityFinding | UnusedExportFinding | DuplicateImplementationFinding | CloneFinding;
 
 export type ReachabilityAnalysis = {
   graph: DependencyGraph;
@@ -161,6 +168,8 @@ export type PersistedCodeGraphReport = {
 export type CodeGraphOptions = {
   explicitEntryPoints?: string[];
   coverageComplete?: boolean;
+  cloneDepth?: "standard" | "deep";
+  minCloneTokens?: number;
 };
 
 export type PathAliasRule = {
