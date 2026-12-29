@@ -16,7 +16,7 @@ export async function reportCommand(file: string, options: ReportOptions) {
     const raw = (await readRegularFile(file, 20 * 1024 * 1024)).toString("utf8");
     const report = parseScanReport(JSON.parse(raw));
     const findings = report.findings.filter(f => SEVERITY_SCORE[f.severity] >= SEVERITY_SCORE[options.minSeverity]);
-    const output = renderReport(findings, options.format, report.aiSummary);
+    const output = renderReport(findings, options.format, report.aiSummary, report.coverage);
     if (options.output) await writeReport(options.output, output, options.overwrite);
     process.stdout.write(output);
     // Filters affect the displayed report; CI always evaluates the original evidence.

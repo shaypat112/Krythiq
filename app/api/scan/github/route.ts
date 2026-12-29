@@ -24,6 +24,7 @@ import {
   readScanScope,
 } from "@/app/lib/ai-settings";
 import { scanCheckpointsForScope } from "@/app/lib/scanner/checkpoints";
+import { readScanDepth } from "@/app/lib/scan-core";
 
 export const runtime = "nodejs";
 
@@ -82,7 +83,8 @@ export async function POST(request: Request) {
     };
     const scanScope =
       readScanScope(body?.options?.scanScope) ?? aiSettings.defaultScanScope;
-    const options = { ...(body?.options ?? {}), scanTier, scanScope };
+    const scanDepth = readScanDepth(body?.options?.scanDepth) ?? "standard";
+    const options = { ...(body?.options ?? {}), scanTier, scanScope, scanDepth };
 
     const idempotencyKey = readIdempotencyKey(request);
     if (!idempotencyKey) {

@@ -2,6 +2,7 @@ import path from "path";
 import { NextResponse } from "next/server";
 
 import { applySecurityRules } from "@/app/lib/scanner/apply-rules";
+import { runFindingPipeline } from "@/app/lib/scan-core";
 import { securityRuleRegistry } from "@/app/lib/scanner/rules/registry";
 import { RequestAuthError } from "@/app/lib/server/supabaseRest";
 import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
@@ -31,7 +32,18 @@ export async function POST(request: Request) {
     if (!content.trim()) return NextResponse.json({ error: "This file is empty. Choose a file that contains code or configuration." }, { status: 400 });
 
     const lines = content.split("\n");
-    const findings = applySecurityRules([{ path: file.name, content }], { scanTier: "high" });
+    const rawFindings = applySecurityRules([{ path: file.name, content }], { scanTier: "high" });
+    const pipeline = runFindingPipeline({
+      files: [{ path: file.name, content }],
+      scope: "all",
+      depth: "quick",
+      discovered: 1,
+      eligible: 1,
+      findings: rawFindings,
+      dependencyCoverage: { status: "skipped", manifestsFound: file.name === "package.json" ? 1 : 0, packagesQueried: 0, detail: "Single-file scans do not query live advisory databases." },
+      advisoryFreshness: { source: "none", status: "not-applicable", checkedAt: null, detail: "Single-file scans do not query live advisory databases." },
+    });
+    const findings = pipeline.legacyFindings.map((finding, index) => ({ ...rawFindings[index], ...finding, source: rawFindings[index]?.source ?? "regex" }));
     const extension = path.extname(file.name).toLowerCase();
     const language = LANGUAGE_BY_EXTENSION[extension] ?? (extension.replace(".", "").toUpperCase() || "Text");
     const dependencyNames = file.name === "package.json" ? extractPackageDependencies(content) : [];
@@ -55,6 +67,8 @@ export async function POST(request: Request) {
       systemDesign: { summary: "System-design scenarios require a repository scan.", disclaimer: "A single-file scan cannot establish repository architecture or production capacity.", scenarios: [] },
       intelligence: null,
       scanScope: "frontend",
+      scanDepth: pipeline.depth,
+      coverage: pipeline.coverage,
       scan: null,
       rulesetVersion: securityRuleRegistry.rulesetVersion,
     });

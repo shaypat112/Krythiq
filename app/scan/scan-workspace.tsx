@@ -29,6 +29,7 @@ import { normalizeGitHubRepository } from "@/app/lib/github-repository";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { readScanScope, type ScanScope } from "@/app/lib/ai-settings";
+import { readScanDepth, type CoverageReport, type ScanDepth } from "@/app/lib/scan-core/client";
 
 type Severity = "low" | "medium" | "high" | "critical";
 type Finding = {
@@ -58,7 +59,7 @@ type AiReview = {
 };
 type SystemDesignScenario = { id: "traffic-spike" | "data-growth" | "dependency-failure" | "multi-region" | "cost-pressure"; title: string; status: "ready" | "watch" | "risk" | "unknown"; confidence: "low" | "medium"; reflection: string; evidence: string[]; nextStep: string };
 type SystemDesignAssessment = { summary: string; disclaimer: string; scenarios: SystemDesignScenario[] };
-type ScanResult = { sourceType?: "repository" | "file"; repoUrl: string; totalFindings: number; findings: Finding[]; profile: RepositoryProfile; systemDesign: SystemDesignAssessment; intelligence: ScanIntelligence | null; aiReview?: AiReview | null; scanScope?: ScanScope; scan?: { id?: string; repo?: string; score?: number; created_at?: string } | null };
+type ScanResult = { sourceType?: "repository" | "file"; repoUrl: string; totalFindings: number; findings: Finding[]; profile: RepositoryProfile; systemDesign: SystemDesignAssessment; intelligence: ScanIntelligence | null; aiReview?: AiReview | null; scanScope?: ScanScope; scanDepth?: ScanDepth; coverage?: CoverageReport; scan?: { id?: string; repo?: string; score?: number; created_at?: string } | null };
 type Stage = "validating" | "cloning" | "detecting" | "dependencies" | "reading" | "analyzing" | "recommendations";
 const stages: { id: Stage; title: string; fallback: string }[] = [
   { id: "validating", title: "Validating repository", fallback: "Checking the GitHub URL and preparing isolation." },
@@ -97,6 +98,7 @@ export function ScanWorkspace() {
   const [repoUrl, setRepoUrl] = useState("");
   const [scanTier, setScanTier] = useState<ScanTier>("mid");
   const [analysisScope, setAnalysisScope] = useState<ScanScope>("frontend");
+  const [scanDepth, setScanDepth] = useState<ScanDepth>("standard");
   const [finalTokenBalance, setFinalTokenBalance] = useState<number | null>(null);
   const [phase, setPhase] = useState<"idle" | "scanning" | "done" | "error">("idle");
   const [activeStage, setActiveStage] = useState<Stage | null>(null);
@@ -238,7 +240,7 @@ export function ScanWorkspace() {
     try {
       const response = await fetch("/api/scan/github", {
         method: "POST", headers: buildTeamAuthHeaders(token, selectedTeamId, { "Content-Type": "application/json", Accept: "text/event-stream", "Idempotency-Key": `repo-scan:${crypto.randomUUID()}` }),
-        body: JSON.stringify({ repoUrl: normalizedUrl, scanTier, options: { scanScope: analysisScope } }),
+        body: JSON.stringify({ repoUrl: normalizedUrl, scanTier, options: { scanScope: analysisScope, scanDepth } }),
         signal: controller.signal,
       });
       if (response.status === 402) {
@@ -379,6 +381,18 @@ export function ScanWorkspace() {
             </div>
           </fieldset>
           <fieldset disabled={phase === "scanning"}>
+            <legend className="text-sm font-medium">Analysis depth</legend>
+            <p className="mt-1 text-xs text-muted-foreground">Depth controls which deterministic analyzers run. It does not change Token cost or AI usage.</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(["quick", "standard", "deep"] as const).map((depth) => (
+                <label key={depth} className="cursor-pointer">
+                  <input type="radio" name="scan-depth" className="peer sr-only" checked={scanDepth === depth} onChange={() => setScanDepth(readScanDepth(depth) ?? "standard")} />
+                  <span className="block rounded-lg border border-transparent px-3 py-2 text-sm capitalize text-muted-foreground transition hover:bg-white/[0.03] peer-checked:border-white/10 peer-checked:bg-white/[0.06] peer-checked:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-60">{depth}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset disabled={phase === "scanning"}>
             <legend className="text-sm font-medium">Scan coverage</legend>
             <div className="mt-3 grid max-w-3xl gap-2.5 sm:grid-cols-3">
               {(Object.keys(scanTierCatalog) as ScanTier[]).map((tier) => {
@@ -424,6 +438,21 @@ export function ScanWorkspace() {
     {phase === "scanning" && <div className="grid gap-4 md:grid-cols-4">{Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-28" />)}</div>}
 
     {result && <section className="space-y-6">
+      {result.coverage && result.coverage.completeness !== "complete" ? (
+        <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+          <p className="font-medium">This scan is incomplete. Unexamined files were not treated as passing.</p>
+          <p className="mt-1 text-xs text-amber-100/80">
+            Read {result.coverage.counts.read} of {result.coverage.counts.eligible} eligible files.
+            {result.coverage.counts.skippedByLimits ? ` ${result.coverage.counts.skippedByLimits} skipped by limits.` : ""}
+            {result.coverage.counts.failedReads ? ` ${result.coverage.counts.failedReads} failed to read.` : ""}
+          </p>
+          {result.coverage.reasons.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">{result.coverage.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null}
+        </div>
+      ) : result.coverage ? (
+        <div role="status" className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
+          Coverage complete for this {result.coverage.depth} scan: {result.coverage.counts.read} files read.
+        </div>
+      ) : null}
       <ActionSearchBar actions={actions} />
       <BentoGrid className="auto-rows-[8rem] grid-cols-1 gap-4 md:grid-cols-4"><Metric className="md:col-span-2 md:row-span-2" title="Overall risk" value={`${score}/100`} detail={score >= 75 ? "Needs attention" : score >= 55 ? "Review recommended" : "Lower observed risk"} /><Metric className="md:col-span-2" title="Total findings" value={String(result.totalFindings)} detail="Static checks completed" /><Metric title="Code issues" value={String(categoryCount("code"))} detail="Risky-code rules" /><Metric title="Secret exposure" value={String(categoryCount("secrets"))} detail="Credential-pattern rules" /></BentoGrid>
       <BentoGrid className="hidden auto-rows-auto grid-cols-1 gap-3 md:grid md:grid-cols-6"><BentoPanel className="md:col-span-3 md:row-span-2"><h2 className="text-lg font-semibold">{result.sourceType === "file" ? "File overview" : "Repository overview"}</h2><p className="mt-3 text-sm leading-6 text-muted-foreground">{result.profile.metadata.description ?? "No description is available."}</p>{result.profile.manifests.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{result.profile.manifests.map((manifest) => <Badge key={manifest} variant="outline">{manifest}</Badge>)}</div>}</BentoPanel><Coverage label={result.sourceType === "file" ? "File scanned" : "Source files scanned"} value={result.profile.metrics.scannedFiles.toLocaleString()} detail={result.sourceType === "file" ? result.repoUrl : `${result.profile.metrics.repositoryFiles.toLocaleString()} files in repository tree`} /><Coverage label="Lines analyzed" value={result.profile.metrics.scannedLines.toLocaleString()} detail={formatBytes(result.profile.metrics.scannedBytes)} />{result.sourceType === "file" ? <Coverage className="md:col-span-2" label="Detected language" value={result.profile.languages[0]?.name ?? "Text"} detail="Processed only for this request" /> : <><Coverage label="Directories" value={result.profile.metrics.directories.toLocaleString()} detail={`Default branch: ${result.profile.metadata.defaultBranch}`} /><Coverage label="GitHub activity" value={`${result.profile.metadata.stars} stars`} detail={`${result.profile.metadata.forks} forks · ${result.profile.metadata.openIssues} open issues`} /><Coverage className="md:col-span-2" label="Visibility" value={result.profile.metadata.visibility} detail={result.profile.metadata.pushedAt ? `Pushed ${new Date(result.profile.metadata.pushedAt).toLocaleDateString()}` : "Push date unavailable"} /></>}</BentoGrid>

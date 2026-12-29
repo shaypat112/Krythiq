@@ -13,6 +13,7 @@ import { writeReport } from "../utils/report-file.js";
 import { loadConfig } from "../config.js";
 import { readRegularFile } from "../utils/read-file.js";
 import { publishDashboardScan } from "../utils/dashboard.js";
+import { readScanDepth, runFindingPipeline } from "../scan-core/index.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -31,6 +32,8 @@ interface ScanOptions {
   semgrep?: boolean;
   audit?: boolean;
   builtinRules?: boolean;
+  depth?: string;
+  offline?: boolean;
 }
 
 interface PatternCheck {
@@ -99,10 +102,14 @@ export async function scanCommand(
     ...(options.ignore ?? [])
   ];
 
+  const offline = options.offline === true;
+  const scanDepth = readScanDepth(options.depth) ?? "standard";
   const aiEnabled =
-    options.ai ||
+    !offline &&
+    options.ai !== false &&
+    (options.ai ||
     scanConfig.ai ||
-    process.env.KRYTHIQ_SCAN_AI === "true";
+    process.env.KRYTHIQ_SCAN_AI === "true");
   const aiModel =
     options.aiModel ||
     scanConfig.aiModel ||
@@ -110,29 +117,83 @@ export async function scanCommand(
     "mistral-large-latest";
 
   const publishEnabled =
+    !offline && (
     options.publish ||
     scanConfig.publish ||
-    process.env.KRYTHIQ_PUBLISH === "true";
+    process.env.KRYTHIQ_PUBLISH === "true");
 
   const files = await discoverFiles(resolved, ignore);
 
-  const rulesFindings = await scanFiles(resolved, files, {
+  const rulesScan = await scanFiles(resolved, files, {
     ...options,
     aiModel,
     extraPatterns: rules.patterns,
     applyBuiltinRules: options.builtinRules !== false,
   });
-  const engineResult = await runSecurityEngines(resolved, options, ignore);
+  const rulesFindings = rulesScan.findings;
+  const engineResult = await runSecurityEngines(resolved, { ...options, semgrep: offline ? false : options.semgrep, audit: offline ? false : options.audit }, ignore);
   for (const warning of engineResult.warnings) console.error(chalk.yellow(warning));
   const findings = [...rulesFindings, ...engineResult.findings];
 
-  const deduped = dedupe(findings);
+  const analyzersRun = [
+    ...(options.builtinRules === false ? [] : ["security-rules"]),
+    "custom-rules",
+    ...(offline || options.semgrep === false ? [] : ["semgrep"]),
+    ...(offline || options.audit === false ? [] : ["npm-audit"]),
+  ];
+  const analyzersSkipped = [
+    ...(options.builtinRules === false ? [{ analyzerId: "security-rules", reason: "Built-in rules were disabled." }] : []),
+    ...(offline || options.semgrep === false ? [{ analyzerId: "semgrep", reason: offline ? "Offline mode skipped Semgrep." : "Semgrep was disabled." }] : []),
+    ...(offline || options.audit === false ? [{ analyzerId: "npm-audit", reason: offline ? "Offline mode skipped npm audit." : "npm audit was disabled." }] : []),
+    { analyzerId: "module-graph", reason: "The CLI scan in this release does not run module-graph analysis." },
+    { analyzerId: "complexity", reason: "The CLI scan in this release does not run complexity analysis." },
+  ];
+  const pipeline = runFindingPipeline({
+    files: files.map((file) => ({ path: file, content: "" })),
+    scope: "all",
+    depth: scanDepth,
+    discovered: files.length,
+    eligible: files.length,
+    read: files.length - rulesScan.skipped,
+    parsed: files.length - rulesScan.skipped,
+    failedReads: rulesScan.skipped,
+    analyzersRun,
+    analyzersSkipped,
+    findings: findings.map((finding) => ({ ...finding, line: finding.line })),
+    dependencyCoverage: {
+      status: offline || options.audit === false ? "offline" : "checked",
+      manifestsFound: 0,
+      packagesQueried: 0,
+      detail: offline ? "Offline mode skipped npm audit and live advisory lookup." : "CLI dependency coverage is reported by npm audit when enabled.",
+    },
+    advisoryFreshness: {
+      source: offline || options.audit === false ? "none" : "npm-audit",
+      status: offline || options.audit === false ? "offline" : "fresh",
+      checkedAt: offline || options.audit === false ? null : new Date().toISOString(),
+      detail: offline ? "Offline scan skipped advisory lookup." : "CLI advisory lookup uses npm audit when a lockfile is present.",
+    },
+  });
+  const originalByKey = new Map(findings.map((finding) => [`${finding.file}:${finding.line}:${finding.type}`, finding]));
+  const deduped = dedupe(pipeline.legacyFindings.map((finding) => {
+    const original = originalByKey.get(`${finding.file}:${finding.line}:${finding.type}`);
+    return {
+      file: finding.file,
+      line: finding.line,
+      severity: finding.severity,
+      score: finding.score,
+      type: finding.type,
+      message: finding.message,
+      snippet: finding.snippet ?? original?.snippet,
+      suggestion: finding.suggestion ?? original?.suggestion,
+      source: original?.source ?? "builtin-rules",
+    };
+  }));
   const aiSummary =
     aiEnabled && deduped.length > 0
       ? await mistralSummarizeFindings(deduped, aiModel)
       : null;
 
-  const output = renderReport(deduped, options.format, aiSummary);
+  const output = renderReport(deduped, options.format, aiSummary, pipeline.coverage);
   if (options.output) {
     try {
       await writeReport(options.output, output, options.overwrite);
@@ -145,7 +206,7 @@ export async function scanCommand(
   }
   process.stdout.write(output);
 
-  if (options.save) {
+  if (options.save && !offline) {
     const repo = await inferRepoSlug(resolved);
     const summary = summarizeFindings(deduped);
     try {
@@ -279,7 +340,7 @@ async function scanFiles(
   spinner.succeed(`Scanned ${files.length - skipped} files`);
   if (skipped) console.error(`Local rules skipped ${skipped} unreadable, linked, or oversized file(s).`);
 
-  return findings;
+  return { findings, skipped };
 }
 
 async function runSecurityEngines(root: string, options: ScanOptions, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[] }> {

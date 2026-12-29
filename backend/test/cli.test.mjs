@@ -58,6 +58,19 @@ test("scan save and token commands are registered", () => {
   assert.match(tokenHelp.stdout, /show the Token balance/);
 });
 
+test("offline scans report coverage and keep JSON machine-readable", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "krythiq-offline-"));
+  await writeFile(path.join(root, "sample.js"), "eval(userInput);\n");
+  const result = run(["scan", ".", "--offline", "--depth", "quick", "--format", "json", "--no-semgrep", "--no-audit"], root);
+  assert.equal(result.status, 0, result.stderr);
+  const body = JSON.parse(result.stdout);
+  assert.equal(body.findings.some((finding) => finding.type === "EVAL"), true);
+  assert.equal(body.coverage.depth, "quick");
+  assert.equal(typeof body.coverage.counts.read, "number");
+  assert.equal(body.coverage.analyzersRun.includes("module-graph"), false);
+  assert.equal(body.aiSummary, null);
+});
+
 test("scan emits valid JSON and custom-rule findings", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "krythiq-test-"));
   await mkdir(path.join(root, ".krythiq"));
