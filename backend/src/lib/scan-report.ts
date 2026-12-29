@@ -34,7 +34,7 @@ export function renderReport(findings: Finding[], format: ReportFormat, aiSummar
   if (format === "sarif") return JSON.stringify(toSarif(findings), null, 2) + "\n";
   if (format === "markdown") {
     const rows = findings.map(f => `| ${[f.severity, f.file, f.line, f.type, f.message].map(cell).join(" | ")} |`);
-    return ["# Krythiq Scan Report", "", "| Severity | File | Line | Type | Message |", "|---|---|---|---|---|", ...rows, ...(aiSummary ? ["", "## AI Summary", "", aiSummary] : []), ""].join("\n");
+    return ["# Krythiq Scan Report", "", "| Severity | File | Line | Type | Message |", "|---|---|---|---|---|", ...rows, ...(aiSummary ? ["", "## AI-generated summary", "", "This section is optional AI output. It does not change the deterministic findings.", "", aiSummary] : []), ""].join("\n");
   }
   const tones = { low: chalk.blue, medium: chalk.yellow, high: chalk.red, critical: chalk.bgRed.white };
   const rows = findings.flatMap(f => [
@@ -43,7 +43,7 @@ export function renderReport(findings: Finding[], format: ReportFormat, aiSummar
     ...(f.snippet ? [`  → ${terminalText(f.snippet)}`] : []),
     ...(f.suggestion ? [`  fix ${terminalText(f.suggestion)}`] : []), "",
   ]);
-  return [...rows, findings.length ? `${findings.length} issue(s) detected` : "No issues found in the checks that ran.", ...(aiSummary ? ["", "AI summary", terminalText(aiSummary)] : []), ""].join("\n");
+  return [...rows, findings.length ? `${findings.length} issue(s) detected` : "No issues found in the checks that ran.", ...(aiSummary ? ["", "AI-generated summary (not a deterministic finding)", terminalText(aiSummary)] : []), ""].join("\n");
 }
 
 export function parseScanReport(value: unknown): { findings: Finding[]; aiSummary: string | null; coverage: unknown } {

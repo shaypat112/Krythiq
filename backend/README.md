@@ -10,6 +10,7 @@ Krythiq is a local command-line wrapper for security scanning and optional termi
 - Optional: [Semgrep](https://semgrep.dev/) on `PATH` for Semgrep findings
 - Optional: an Anthropic API key for trace analysis
 - Optional: a Mistral API key for scan summaries
+- Optional: a local [Ollama](https://ollama.com) service for on-device AI. No API key is required for the default local endpoint.
 
 ```bash
 npm install --global krythiq
@@ -205,6 +206,26 @@ krythiq scan --publish
 
 Publishing posts the summary and full finding objects to `/rest/v1/scan_history`. A compatible table and Row Level Security policy are required. A missing credential, rejected request, or timeout is reported but currently does not make the scan fail.
 
+## Optional local AI with Ollama
+
+Deterministic scans do not need AI. When you want an explanation, point the CLI at a local Ollama service. Krythiq talks to `http://127.0.0.1:11434` by default, discovers installed models, and never falls back to Mistral, Groq, Anthropic, or the hosted dashboard if you selected Ollama.
+
+```bash
+krythiq ai providers
+krythiq ai models --provider ollama
+krythiq ai doctor --provider ollama
+krythiq ai configure --provider ollama --model llama3.2
+krythiq scan . --depth deep --no-ai
+krythiq scan . --ai --provider ollama --model llama3.2
+krythiq review src/example.ts --provider ollama --model llama3.2
+krythiq ask "What does this file do?" --file src/example.ts --provider ollama --model llama3.2
+krythiq run "npm test" --ai --provider ollama --model llama3.2
+```
+
+Local Ollama review does not upload source, require `krythiq connect`, or spend Tokens. Secrets are redacted before the model sees the text. AI output is labeled as AI-generated and cannot replace deterministic findings. A remote Ollama URL is rejected. If Ollama is missing or the model is not installed, the command says so and a scan still prints its deterministic results. `krythiq run` keeps the child process exit code even when AI analysis fails.
+
+Without `--provider`, `review` and `ask` keep the existing hosted Token flow, and `scan --ai` keeps the existing Mistral summary when `MISTRAL_API_KEY` is set.
+
 ## `krythiq run <command>`
 
 `run` executes the supplied command through the operating-system shell, streams stdout/stderr, and preserves the child exit code.
@@ -246,7 +267,7 @@ Environment overrides: `KRYTHIQ_TRACE_MODEL`, `KRYTHIQ_MODEL`, or `ANTHROPIC_MOD
 - No auto-fix, watch mode, AI-code detection, git blame, architecture analysis, caching, background daemon, HTTP API, or HTML report is implemented in this package.
 - Custom regular expressions are trusted project configuration; review them before running because JavaScript regex evaluation has no per-rule timeout.
 - Semgrep's `auto` rules may download configuration. Krythiq disables Semgrep metrics and forwards configured exclusions.
-- AI and Supabase integrations require network access and user-provided third-party credentials.
+- Hosted AI and Supabase integrations require network access and user-provided credentials. Local Ollama stays on the machine and does not use those credentials.
 
 ## Troubleshooting and security
 

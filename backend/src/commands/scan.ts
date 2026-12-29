@@ -7,6 +7,9 @@ import ora from "ora";
 import { glob } from "glob";
 
 import { summarizeFindings as mistralSummarizeFindings } from "../lib/mistral";
+import { completeWithProvider, labelAiText } from "../ai/complete.js";
+import { resolveRequestedProvider } from "../ai/registry.js";
+import { loadAiSettings } from "../ai/settings.js";
 import { builtinRulePack, redactBuiltinSnippet } from "../lib/builtin-rules.js";
 import { renderReport, exceedsThreshold, SEVERITY_SCORE, type Finding, type Severity, type ReportFormat } from "../lib/scan-report.js";
 import { writeReport } from "../utils/report-file.js";
@@ -21,6 +24,8 @@ interface ScanOptions {
   ci: boolean;
   ai?: boolean;
   aiModel?: string;
+  provider?: string;
+  model?: string;
   failOn: Severity;
   format: ReportFormat;
   ignore: string[];
@@ -104,14 +109,18 @@ export async function scanCommand(
 
   const offline = options.offline === true;
   const scanDepth = readScanDepth(options.depth) ?? "standard";
+  const savedAi = loadAiSettings();
+  const requestedProvider = resolveRequestedProvider(options.provider) ?? (options.ai ? savedAi.provider : undefined);
+  const localProvider = requestedProvider && requestedProvider !== "hosted" && requestedProvider !== "none" ? requestedProvider : undefined;
   const aiEnabled =
-    !offline &&
     options.ai !== false &&
-    (options.ai ||
-    scanConfig.ai ||
-    process.env.KRYTHIQ_SCAN_AI === "true");
+    requestedProvider !== "none" &&
+    ((!offline && (options.ai || scanConfig.ai || process.env.KRYTHIQ_SCAN_AI === "true")) ||
+      (Boolean(options.ai) && localProvider === "ollama"));
   const aiModel =
+    options.model ||
     options.aiModel ||
+    savedAi.model ||
     scanConfig.aiModel ||
     process.env.KRYTHIQ_SCAN_AI_MODEL ||
     "mistral-large-latest";
@@ -190,10 +199,25 @@ export async function scanCommand(
       source: original?.source ?? "builtin-rules",
     };
   }));
-  const aiSummary =
-    aiEnabled && deduped.length > 0
-      ? await mistralSummarizeFindings(deduped, aiModel)
-      : null;
+  let aiSummary: string | null = null;
+  if (aiEnabled && deduped.length > 0) {
+    if (localProvider) {
+      try {
+        const result = await completeWithProvider({
+          provider: localProvider,
+          model: options.model || savedAi.model || (localProvider === "mistral" ? aiModel : undefined),
+          prompt: `Summarize these deterministic scan findings in 2-5 sentences. Do not invent files or vulnerabilities.\n${JSON.stringify(deduped.slice(0, 50).map((finding) => ({ file: finding.file, line: finding.line, severity: finding.severity, type: finding.type, message: finding.message, snippet: finding.snippet ?? null })))}`,
+          maxTokens: 300,
+        });
+        aiSummary = labelAiText(result.provider, result.model, result.text);
+      } catch (error) {
+        console.error(`AI summary unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    } else if (!offline) {
+      const summary = await mistralSummarizeFindings(deduped, aiModel);
+      aiSummary = summary ? labelAiText("mistral", aiModel, summary) : null;
+    }
+  }
 
   const output = renderReport(deduped, options.format, aiSummary, pipeline.coverage);
   if (options.output) {
