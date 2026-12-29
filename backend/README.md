@@ -105,6 +105,8 @@ The scan command accepts a directory (default `.`) and discovers `ts`, `tsx`, `j
 - Semgrep `scan --config auto`, when Semgrep is installed; and
 - `npm audit --omit=dev`, when the scanned directory contains `package-lock.json`.
 
+`--depth quick` runs the security rules only. `--depth standard` also builds the module graph and reports unused-file candidates, structural duplicates, and architecture cycles. `--depth deep` adds clone families and complexity hotspots. These checks are deterministic and do not need AI.
+
 Semgrep and npm-audit failures are warnings: the other available engines still run. Built-in rules run locally with no extra install, so `krythiq scan .` can still flag obvious issues such as `eval(` when Semgrep is missing. Use `--no-builtin-rules` to skip that pack. Findings from the built-in pack use `"source": "builtin-rules"` so reports can tell them apart from custom rules (`"rules"`), Semgrep, and npm audit.
 
 ```bash

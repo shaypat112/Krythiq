@@ -16,7 +16,8 @@ import { writeReport } from "../utils/report-file.js";
 import { loadConfig } from "../config.js";
 import { readRegularFile } from "../utils/read-file.js";
 import { publishDashboardScan } from "../utils/dashboard.js";
-import { readScanDepth, runFindingPipeline } from "../scan-core/index.js";
+import { depthCapabilities, readScanDepth, runFindingPipeline } from "../scan-core/index.js";
+import { analyzeFileReachability } from "../code-intelligence/index.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -142,7 +143,27 @@ export async function scanCommand(
   const rulesFindings = rulesScan.findings;
   const engineResult = await runSecurityEngines(resolved, { ...options, semgrep: offline ? false : options.semgrep, audit: offline ? false : options.audit }, ignore);
   for (const warning of engineResult.warnings) console.error(chalk.yellow(warning));
-  const findings = [...rulesFindings, ...engineResult.findings];
+  const capabilities = depthCapabilities(scanDepth);
+  const intelligence = capabilities.moduleGraph
+    ? analyzeFileReachability(await loadIntelligenceSources(resolved, rulesScan.sources), {
+        coverageComplete: rulesScan.skipped === 0,
+        cloneDepth: capabilities.cloneFamilies ? "deep" : "standard",
+        includeArchitecture: capabilities.architecture || scanDepth !== "quick",
+        includeComplexity: capabilities.complexity,
+      })
+    : null;
+  const intelligenceFindings = (intelligence?.findings ?? []).map((finding) => ({
+    file: path.relative(process.cwd(), path.join(resolved, finding.file)) || finding.file,
+    line: finding.line,
+    severity: finding.severity,
+    score: finding.score,
+    type: finding.type,
+    message: finding.message,
+    suggestion: finding.suggestion,
+    snippet: finding.evidence?.[0],
+    source: "code-graph" as const,
+  }));
+  const findings = [...rulesFindings, ...engineResult.findings, ...intelligenceFindings];
 
   const customRulesLoaded = (rules.patterns?.length ?? 0) > 0;
   const analyzersRun = [
@@ -150,14 +171,19 @@ export async function scanCommand(
     ...(customRulesLoaded ? ["custom-rules"] : []),
     ...(engineResult.semgrepRan ? ["semgrep"] : []),
     ...(engineResult.auditRan ? ["npm-audit"] : []),
+    ...(intelligence ? ["module-graph", "unused-candidates", "structural-duplicates"] : []),
+    ...(intelligence && capabilities.cloneFamilies ? ["clone-families", "near-duplicates"] : []),
+    ...(intelligence && (capabilities.architecture || scanDepth !== "quick") ? ["architecture"] : []),
+    ...(intelligence && capabilities.complexity ? ["complexity"] : []),
   ];
   const analyzersSkipped = [
     ...(options.builtinRules === false ? [{ analyzerId: "security-rules", reason: "Built-in rules were disabled." }] : []),
     ...(customRulesLoaded ? [] : [{ analyzerId: "custom-rules", reason: "No custom rules were loaded." }]),
     ...(engineResult.semgrepRan ? [] : [{ analyzerId: "semgrep", reason: offline ? "Offline mode skipped Semgrep." : options.semgrep === false ? "Semgrep was disabled." : "Semgrep did not complete." }]),
     ...(engineResult.auditRan ? [] : [{ analyzerId: "npm-audit", reason: offline ? "Offline mode skipped npm audit." : options.audit === false ? "npm audit was disabled." : "npm audit did not complete." }]),
-    { analyzerId: "module-graph", reason: "The CLI scan in this release does not run module-graph analysis." },
-    { analyzerId: "complexity", reason: "The CLI scan in this release does not run complexity analysis." },
+    ...(intelligence ? [] : [{ analyzerId: "module-graph", reason: "Module graph analysis is reserved for standard and deep scans." }]),
+    ...(capabilities.complexity ? [] : [{ analyzerId: "complexity", reason: "Complexity analysis is reserved for deep scans." }]),
+    ...(capabilities.cloneFamilies ? [] : [{ analyzerId: "clone-families", reason: "Clone-family grouping is reserved for deep scans." }]),
   ];
   const pipeline = runFindingPipeline({
     files: files.map((file) => ({ path: file, content: "" })),
@@ -278,6 +304,7 @@ async function scanFiles(
   const spinner = ora("Scanning").start();
 
   const findings: Finding[] = [];
+  const sources: Array<{ path: string; content: string }> = [];
   const checks = options.extraPatterns ?? [];
   const builtinRules = options.applyBuiltinRules === false ? [] : builtinRulePack.rules;
 
@@ -304,6 +331,7 @@ async function scanFiles(
       continue;
     }
 
+    sources.push({ path: path.relative(root, file).split(path.sep).join("/"), content });
     const lines = content.split("\n");
     const relativeFile = path.relative(process.cwd(), file);
     const fileFindingsStart = findings.length;
@@ -366,7 +394,22 @@ async function scanFiles(
   spinner.succeed(`Scanned ${files.length - skipped} files`);
   if (skipped) console.error(`Local rules skipped ${skipped} unreadable, linked, or oversized file(s).`);
 
-  return { findings, skipped };
+  return { findings, skipped, sources };
+}
+
+async function loadIntelligenceSources(root: string, sources: Array<{ path: string; content: string }>) {
+  const extras = ["package.json", "tsconfig.json", "jsconfig.json"];
+  const loaded = [...sources];
+  for (const name of extras) {
+    if (loaded.some((file) => file.path === name)) continue;
+    try {
+      const content = (await readRegularFile(path.join(root, name), 1024 * 1024, true)).toString("utf8");
+      loaded.push({ path: name, content });
+    } catch {
+      // Manifests are optional. Graph analysis still runs on the source files that were read.
+    }
+  }
+  return loaded;
 }
 
 async function runSecurityEngines(root: string, options: ScanOptions, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[]; semgrepRan: boolean; auditRan: boolean }> {

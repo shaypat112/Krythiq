@@ -129,7 +129,7 @@ export function findCycles(graph: DependencyGraph): CycleReport[] {
     }
     if (lowlink.get(node) === index.get(node)) {
       const component: string[] = [];
-      let current = "";
+      let current: string;
       do {
         current = stack.pop()!;
         onStack.delete(current);

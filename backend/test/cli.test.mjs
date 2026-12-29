@@ -74,6 +74,28 @@ test("offline scans report coverage and keep JSON machine-readable", async () =>
   assert.equal(body.aiSummary, null);
 });
 
+test("deep scans report clone, cycle, and complexity findings", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "krythiq-intel-"));
+  await writeFile(path.join(root, "package.json"), JSON.stringify({ name: "fixture", main: "./index.js" }));
+  await writeFile(path.join(root, "index.js"), "import './a.js';\nimport './one.js';\nimport './two.js';\n");
+  await writeFile(path.join(root, "a.js"), "import { b } from './b.js';\nexport function a() { return b(); }\n");
+  await writeFile(path.join(root, "b.js"), "import { a } from './a.js';\nexport function b() { return a(); }\n");
+  const clone = "export function shared(input) {\n  const trimmed = input.trim();\n  const upper = trimmed.toUpperCase();\n  return upper;\n}\n";
+  await writeFile(path.join(root, "one.js"), clone);
+  await writeFile(path.join(root, "two.js"), clone.replace("shared", "copied"));
+  const quick = run(["scan", ".", "--offline", "--depth", "quick", "--format", "json", "--no-semgrep", "--no-audit"], root);
+  assert.equal(quick.status, 0, quick.stderr);
+  assert.equal(JSON.parse(quick.stdout).coverage.analyzersRun.includes("module-graph"), false);
+  const deep = run(["scan", ".", "--offline", "--depth", "deep", "--format", "json", "--no-semgrep", "--no-audit"], root);
+  assert.equal(deep.status, 0, deep.stderr);
+  const body = JSON.parse(deep.stdout);
+  assert.equal(body.coverage.analyzersRun.includes("module-graph"), true);
+  assert.equal(body.coverage.analyzersRun.includes("clone-families"), true);
+  assert.equal(body.coverage.analyzersRun.includes("complexity"), true);
+  assert.equal(body.findings.some((finding) => finding.type === "CIRCULAR_DEPENDENCY" && finding.source === "code-graph"), true);
+  assert.equal(body.findings.some((finding) => finding.type === "EXACT_DUPLICATE_CLONE" || finding.type === "DUPLICATE_IMPLEMENTATION_CANDIDATE"), true);
+});
+
 test("scan emits valid JSON and custom-rule findings", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "krythiq-test-"));
   await mkdir(path.join(root, ".krythiq"));
