@@ -135,16 +135,18 @@ export async function scanCommand(
   for (const warning of engineResult.warnings) console.error(chalk.yellow(warning));
   const findings = [...rulesFindings, ...engineResult.findings];
 
+  const customRulesLoaded = (rules.patterns?.length ?? 0) > 0;
   const analyzersRun = [
     ...(options.builtinRules === false ? [] : ["security-rules"]),
-    "custom-rules",
-    ...(offline || options.semgrep === false ? [] : ["semgrep"]),
-    ...(offline || options.audit === false ? [] : ["npm-audit"]),
+    ...(customRulesLoaded ? ["custom-rules"] : []),
+    ...(engineResult.semgrepRan ? ["semgrep"] : []),
+    ...(engineResult.auditRan ? ["npm-audit"] : []),
   ];
   const analyzersSkipped = [
     ...(options.builtinRules === false ? [{ analyzerId: "security-rules", reason: "Built-in rules were disabled." }] : []),
-    ...(offline || options.semgrep === false ? [{ analyzerId: "semgrep", reason: offline ? "Offline mode skipped Semgrep." : "Semgrep was disabled." }] : []),
-    ...(offline || options.audit === false ? [{ analyzerId: "npm-audit", reason: offline ? "Offline mode skipped npm audit." : "npm audit was disabled." }] : []),
+    ...(customRulesLoaded ? [] : [{ analyzerId: "custom-rules", reason: "No custom rules were loaded." }]),
+    ...(engineResult.semgrepRan ? [] : [{ analyzerId: "semgrep", reason: offline ? "Offline mode skipped Semgrep." : options.semgrep === false ? "Semgrep was disabled." : "Semgrep did not complete." }]),
+    ...(engineResult.auditRan ? [] : [{ analyzerId: "npm-audit", reason: offline ? "Offline mode skipped npm audit." : options.audit === false ? "npm audit was disabled." : "npm audit did not complete." }]),
     { analyzerId: "module-graph", reason: "The CLI scan in this release does not run module-graph analysis." },
     { analyzerId: "complexity", reason: "The CLI scan in this release does not run complexity analysis." },
   ];
@@ -161,16 +163,16 @@ export async function scanCommand(
     analyzersSkipped,
     findings: findings.map((finding) => ({ ...finding, line: finding.line })),
     dependencyCoverage: {
-      status: offline || options.audit === false ? "offline" : "checked",
+      status: engineResult.auditRan ? "checked" : offline || options.audit === false ? "offline" : "unavailable",
       manifestsFound: 0,
       packagesQueried: 0,
-      detail: offline ? "Offline mode skipped npm audit and live advisory lookup." : "CLI dependency coverage is reported by npm audit when enabled.",
+      detail: engineResult.auditRan ? "npm audit completed." : offline ? "Offline mode skipped npm audit and live advisory lookup." : "npm audit did not complete; dependency results are incomplete.",
     },
     advisoryFreshness: {
-      source: offline || options.audit === false ? "none" : "npm-audit",
-      status: offline || options.audit === false ? "offline" : "fresh",
-      checkedAt: offline || options.audit === false ? null : new Date().toISOString(),
-      detail: offline ? "Offline scan skipped advisory lookup." : "CLI advisory lookup uses npm audit when a lockfile is present.",
+      source: engineResult.auditRan ? "npm-audit" : "none",
+      status: engineResult.auditRan ? "fresh" : offline || options.audit === false ? "offline" : "unavailable",
+      checkedAt: engineResult.auditRan ? new Date().toISOString() : null,
+      detail: engineResult.auditRan ? "npm audit completed." : "Advisory lookup did not complete.",
     },
   });
   const originalByKey = new Map(findings.map((finding) => [`${finding.file}:${finding.line}:${finding.type}`, finding]));
@@ -343,57 +345,57 @@ async function scanFiles(
   return { findings, skipped };
 }
 
-async function runSecurityEngines(root: string, options: ScanOptions, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[] }> {
-  const [semgrep, npmAudit] = await Promise.all([options.semgrep === false ? { findings: [], warnings: [] } : runSemgrep(root, ignore), options.audit === false ? { findings: [], warnings: [] } : runNpmAudit(root)]);
-  return { findings: [...semgrep.findings, ...npmAudit.findings], warnings: [...semgrep.warnings, ...npmAudit.warnings] };
+async function runSecurityEngines(root: string, options: ScanOptions, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[]; semgrepRan: boolean; auditRan: boolean }> {
+  const [semgrep, npmAudit] = await Promise.all([options.semgrep === false ? { findings: [], warnings: [], ran: false } : runSemgrep(root, ignore), options.audit === false ? { findings: [], warnings: [], ran: false } : runNpmAudit(root)]);
+  return { findings: [...semgrep.findings, ...npmAudit.findings], warnings: [...semgrep.warnings, ...npmAudit.warnings], semgrepRan: semgrep.ran, auditRan: npmAudit.ran };
 }
 
-async function runSemgrep(root: string, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[] }> {
+async function runSemgrep(root: string, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[]; ran: boolean }> {
   try {
     const { stdout } = await execFileAsync("semgrep", ["scan", "--config", "auto", "--json", "--quiet", "--metrics", "off", ...ignore.map(pattern => `--exclude=${pattern}`), "."], { cwd: root, maxBuffer: 20 * 1024 * 1024, timeout: 120_000 });
     return parseSemgrep(stdout, root);
   } catch (error) {
     const output = typeof error === "object" && error && "stdout" in error ? String((error as { stdout?: unknown }).stdout ?? "") : "";
     if (output) return parseSemgrep(output, root);
-    return { findings: [], warnings: ["Semgrep is unavailable; built-in Krythiq rules still ran. Install Semgrep for extra coverage."] };
+    return { findings: [], warnings: ["Semgrep is unavailable; built-in Krythiq rules still ran. Install Semgrep for extra coverage."], ran: false };
   }
 }
 
-function parseSemgrep(output: string, root: string): { findings: Finding[]; warnings: string[] } {
+function parseSemgrep(output: string, root: string): { findings: Finding[]; warnings: string[]; ran: boolean } {
   try {
     const payload = JSON.parse(output) as { errors?: unknown[]; results?: Array<{ check_id?: string; path?: string; start?: { line?: number }; extra?: { severity?: string; message?: string; lines?: string; metadata?: { confidence?: string; remediation?: string } } }> };
-    if (!Array.isArray(payload.results)) return { findings: [], warnings: ["Semgrep did not return scan results; code checks were incomplete."] };
+    if (!Array.isArray(payload.results)) return { findings: [], warnings: ["Semgrep did not return scan results; code checks were incomplete."], ran: false };
     const findings = payload.results.map((result): Finding => {
       const severity = normalizeSeverity(result.extra?.severity);
       return { file: path.relative(process.cwd(), path.resolve(root, result.path ?? ".")), line: result.start?.line ?? 1, severity, score: SEVERITY_SCORE[severity], type: result.check_id ?? "SEMGREP", message: result.extra?.message ?? "Semgrep finding", snippet: result.extra?.lines?.trim(), suggestion: result.extra?.metadata?.remediation, source: "semgrep" };
     });
-    return { findings, warnings: payload.errors?.length ? ["Semgrep reported scan errors; some code checks may be incomplete."] : [] };
-  } catch { return { findings: [], warnings: ["Semgrep returned unreadable output; no Semgrep findings were accepted."] }; }
+    return { findings, warnings: payload.errors?.length ? ["Semgrep reported scan errors; some code checks may be incomplete."] : [], ran: true };
+  } catch { return { findings: [], warnings: ["Semgrep returned unreadable output; no Semgrep findings were accepted."], ran: false }; }
 }
 
-async function runNpmAudit(root: string): Promise<{ findings: Finding[]; warnings: string[] }> {
-  if (!(await exists(path.join(root, "package-lock.json")))) return { findings: [], warnings: [] };
+async function runNpmAudit(root: string): Promise<{ findings: Finding[]; warnings: string[]; ran: boolean }> {
+  if (!(await exists(path.join(root, "package-lock.json")))) return { findings: [], warnings: [], ran: false };
   try {
     const { stdout } = await execFileAsync("npm", ["audit", "--json", "--omit=dev"], { cwd: root, maxBuffer: 20 * 1024 * 1024, timeout: 120_000 });
     return parseNpmAudit(stdout);
   } catch (error) {
     const output = typeof error === "object" && error && "stdout" in error ? String((error as { stdout?: unknown }).stdout ?? "") : "";
     if (output) return parseNpmAudit(output);
-    return { findings: [], warnings: ["npm audit could not run; dependency vulnerability checks were skipped."] };
+    return { findings: [], warnings: ["npm audit could not run; dependency vulnerability checks were skipped."], ran: false };
   }
 }
 
-function parseNpmAudit(output: string): { findings: Finding[]; warnings: string[] } {
+function parseNpmAudit(output: string): { findings: Finding[]; warnings: string[]; ran: boolean } {
   try {
     const payload = JSON.parse(output) as { error?: unknown; vulnerabilities?: Record<string, { severity?: string; via?: Array<{ title?: string; url?: string }> }> };
-    if (payload.error || !payload.vulnerabilities) return { findings: [], warnings: ["npm audit did not return vulnerability results; dependency checks were incomplete."] };
+    if (payload.error || !payload.vulnerabilities) return { findings: [], warnings: ["npm audit did not return vulnerability results; dependency checks were incomplete."], ran: false };
     const findings = Object.entries(payload.vulnerabilities).map(([name, vulnerability]): Finding => {
       const severity = normalizeSeverity(vulnerability.severity);
       const advisory = vulnerability.via?.find((item) => typeof item === "object");
       return { file: "package-lock.json", line: 1, severity, score: SEVERITY_SCORE[severity], type: `NPM_AUDIT_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`, message: advisory?.title ?? `npm audit reported a vulnerability in ${name}`, suggestion: advisory?.url, source: "npm-audit" };
     });
-    return { findings, warnings: [] };
-  } catch { return { findings: [], warnings: ["npm audit returned unreadable output; no dependency findings were accepted."] }; }
+    return { findings, warnings: [], ran: true };
+  } catch { return { findings: [], warnings: ["npm audit returned unreadable output; no dependency findings were accepted."], ran: false }; }
 }
 
 function normalizeSeverity(value?: string): Severity {
