@@ -594,7 +594,7 @@ export async function runGitHubScanWithToken(
       : await scanKnownDependencies(files, onProgress, options.offline === true);
     const coverageComplete = skippedLimitFiles.length === 0 && failedReadFiles.length === 0;
     const graphAnalysis = scanScope === "all" && capabilities.moduleGraph
-      ? analyzeFileReachability(analysisFiles, { coverageComplete })
+      ? analyzeFileReachability(analysisFiles, { coverageComplete, cloneDepth: scanDepth === "deep" ? "deep" : "standard" })
       : null;
     const graphFindings = graphAnalysis?.findings ?? [];
     const codeGraph: PersistedCodeGraphReport | null = graphAnalysis
@@ -825,7 +825,7 @@ async function compareWithBase(input: {
   const baseRegex = (await scanFiles(files, input.options)).map(ensureFindingFingerprint);
   const scanDepth = readScanDepth(input.options.scanDepth) ?? "standard";
   const baseGraph = input.scanScope === "all" && depthCapabilities(scanDepth).moduleGraph
-    ? analyzeFileReachability(files, { coverageComplete: selected.length === eligible.length }).findings.map(ensureFindingFingerprint)
+    ? analyzeFileReachability(files, { coverageComplete: selected.length === eligible.length, cloneDepth: scanDepth === "deep" ? "deep" : "standard" }).findings.map(ensureFindingFingerprint)
     : [];
   const existingFindingFingerprints = [...new Set([...baseRegex, ...baseGraph].map((finding) => finding.fingerprint!))].sort();
   const existing = new Set(existingFindingFingerprints);
