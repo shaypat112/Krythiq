@@ -87,31 +87,22 @@ export async function handleGitHubScan(input: {
 
   if (userId && accessToken) scanPayload.user_id = userId;
 
-  let scanInsertRes = await supabaseFetch(env, "scan_history", {
+  const scanInsertRes = await supabaseFetch(env, "scan_history", {
     method: "POST",
     accessToken,
     headers: { Prefer: "return=representation" },
     body: JSON.stringify(scanPayload),
   });
 
-  if (!scanInsertRes.ok) {
-    const fallbackPayload = {
-      repo: result.repoName,
-      created_at: new Date().toISOString(),
-      severity,
-      issues: total,
-      score: avgScore,
-      findings: { schema_version: 2, list: result.findings, all_findings: result.findings, report_selected_keys: result.findings.map((finding) => finding.fingerprint ?? `${finding.file}:${finding.line}:${finding.type}`), code_graph: result.codeGraph, coverage: result.coverage, scanDepth: result.scanDepth, revision: result.revision, comparison: result.comparison, semantic_similarity: semanticSimilarity, profile: result.profile, systemDesign: result.systemDesign, intelligence, aiReview, scanScope: input.scanScope, team_id: input.teamId ?? null },
-    };
-    scanInsertRes = await supabaseFetch(env, "scan_history", {
-      method: "POST",
-      accessToken,
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify(fallbackPayload),
-    });
+  // A scan is only complete once the user's report is stored. Retrying an
+  // arbitrary failure without the owner would weaken the persistence boundary.
+  if (!scanInsertRes.ok) throw new Error("Unable to store scan results.");
+  const scanRows: unknown = await scanInsertRes.json().catch(() => null);
+  const scan = Array.isArray(scanRows) ? scanRows[0] : null;
+  if (!scan || typeof scan !== "object" || !("id" in scan) ||
+      (typeof scan.id !== "string" && typeof scan.id !== "number") || scan.id === "") {
+    throw new Error("Unable to confirm stored scan results.");
   }
-
-  const scanRows = scanInsertRes.ok ? await scanInsertRes.json() : [];
 
   if (userId) {
     await logActivity(env, accessToken, {
@@ -127,7 +118,7 @@ export async function handleGitHubScan(input: {
       event: "scan.completed",
       teamId: input.teamId,
       payload: {
-        scan_id: scanRows?.[0]?.id ?? null,
+        scan_id: scan.id,
         repo_url: result.repoUrl,
         repo_name: result.repoName,
         total_findings: total,
@@ -177,6 +168,6 @@ export async function handleGitHubScan(input: {
     scanScope: input.scanScope,
     scanDepth: result.scanDepth,
     coverage: result.coverage,
-    scan: scanRows?.[0] ?? null,
+    scan,
   };
 }
