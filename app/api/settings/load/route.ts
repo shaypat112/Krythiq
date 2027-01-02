@@ -9,6 +9,7 @@ import {
 import { purgeUserData } from "@/app/lib/server/retention";
 import { normalizeApiLimits, planFromPriceId } from "@/app/lib/api-rate-limits";
 import { defaultAiSettings, normalizeAiSettings } from "@/app/lib/ai-settings";
+import { stripCloudSecretsFromSettings } from "@/app/lib/server/cloudTerminalStore";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,7 @@ const DEFAULT_SETTINGS = {
 
 export async function POST(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
 
     const env = getSupabaseEnv();
 
@@ -54,10 +55,7 @@ export async function POST(request: Request) {
     ]);
 
     if (!profileRes.ok) {
-      const details = {
-        profile: await profileRes.text(),
-      };
-      return NextResponse.json({ error: "Database request failed", details }, { status: 500 });
+      return NextResponse.json({ error: "Unable to load profile." }, { status: 500 });
     }
 
     const profileRows = await profileRes.json();
@@ -84,8 +82,7 @@ export async function POST(request: Request) {
           },
         ];
       } else {
-        const details = { settings: await settingsRes.text() };
-        return NextResponse.json({ error: "Database request failed", details }, { status: 500 });
+        return NextResponse.json({ error: "Unable to load settings." }, { status: 500 });
       }
     }
 
@@ -94,7 +91,7 @@ export async function POST(request: Request) {
     }
 
     const profile = profileRows?.[0] ?? {};
-    const storedSettings = settingsRows?.[0]?.data ?? {};
+    const storedSettings = stripCloudSecretsFromSettings(settingsRows?.[0]?.data ?? {});
     const webhook = webhookRows?.[0] ?? {};
     const billingRows = billingRes.ok ? await billingRes.json() : [];
     const billing = billingRows?.[0] as { price_id?: string | null; status?: string | null } | undefined;

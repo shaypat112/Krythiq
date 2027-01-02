@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import {
   RequestAuthError,
   getSupabaseEnv,
-  requireRequestAuth,
   supabaseFetch,
 } from "@/app/lib/server/supabaseRest";
 import { createNotification } from "@/app/lib/server/notifications";
@@ -46,7 +45,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const suppliedProviderToken = body?.providerToken as string | undefined;
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireVerifiedRequestAuth(request);
     const providerToken = await resolveGitHubToken(userId, suppliedProviderToken);
     const env = getSupabaseEnv();
 
@@ -55,13 +54,15 @@ export async function POST(request: Request) {
         Authorization: `Bearer ${providerToken}`,
         Accept: "application/vnd.github+json",
       },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!ghRes.ok) {
-      const text = await ghRes.text();
       return NextResponse.json(
-        { error: `GitHub API error: ${text}` },
-        { status: ghRes.status }
+        { error: "Unable to fetch repositories from GitHub." },
+        { status: ghRes.status === 401 ? 409 : 502 }
       );
     }
 
@@ -73,12 +74,17 @@ export async function POST(request: Request) {
 
     // GitHub paginates at 100. Follow Link headers so larger accounts do not
     // randomly lose repositories from the local connection list.
-    let next = ghRes.headers.get("link")?.match(/<([^>]+)>; rel="next"/)?.[1] ?? null;
-    while (next) {
-      const page = await fetch(next, { headers: { Authorization: `Bearer ${providerToken}`, Accept: "application/vnd.github+json" } });
+    let next = githubNextPage(ghRes.headers.get("link"));
+    for (let pageNumber = 0; next && pageNumber < 20; pageNumber++) {
+      const page = await fetch(next, {
+        headers: { Authorization: `Bearer ${providerToken}`, Accept: "application/vnd.github+json" },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+      });
       if (!page.ok) break;
       repos.push(...await page.json() as typeof repos);
-      next = page.headers.get("link")?.match(/<([^>]+)>; rel="next"/)?.[1] ?? null;
+      next = githubNextPage(page.headers.get("link"));
     }
 
     const payload = repos.map((repo) => ({
@@ -101,11 +107,7 @@ export async function POST(request: Request) {
     });
 
     if (!profileUpsertRes.ok) {
-      const text = await profileUpsertRes.text();
-      return NextResponse.json(
-        { error: `Failed to ensure profile: ${text}` },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to ensure profile." }, { status: 500 });
     }
 
     const deleteRes = await supabaseFetch(
@@ -118,11 +120,7 @@ export async function POST(request: Request) {
     );
 
     if (!deleteRes.ok) {
-      const text = await deleteRes.text();
-      return NextResponse.json(
-        { error: `Failed to clear repos: ${text}` },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to clear repositories." }, { status: 500 });
     }
 
     const insertRes = await supabaseFetch(env, "connected_repos", {
@@ -135,11 +133,7 @@ export async function POST(request: Request) {
     });
 
     if (!insertRes.ok) {
-      const text = await insertRes.text();
-      return NextResponse.json(
-        { error: `Failed to store repos: ${text}` },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to store repositories." }, { status: 500 });
     }
 
     const stored = await insertRes.json();
@@ -149,6 +143,17 @@ export async function POST(request: Request) {
     if (error instanceof RequestAuthError) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to fetch repositories from GitHub." }, { status: 502 });
+    return NextResponse.json({ error: "Unable to fetch repositories from GitHub." }, { status: 502 });
+  }
+}
+
+function githubNextPage(linkHeader: string | null) {
+  const next = linkHeader?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+  if (!next) return null;
+  try {
+    const url = new URL(next);
+    return url.origin === "https://api.github.com" ? url.toString() : null;
+  } catch {
+    return null;
   }
 }

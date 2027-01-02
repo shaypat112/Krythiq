@@ -38,7 +38,7 @@ Krythiq is split into two applications that share the same product domain but ru
 
 ┌──────────────────────────────── Local CLI ──────────────────────────────────┐
 │                                                                             │
-│  krythiq scan ──► file discovery ──► custom rules + Semgrep + npm audit      │
+│  krythiq scan ──► discovery ──► builtin + custom rules + Semgrep + npm audit │
 │  krythiq run  ──► wrapped process ──► trace extraction ──► Anthropic         │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -101,7 +101,7 @@ public/                   # Static images and social metadata
 
 ### Run everything locally with Docker
 
-Requirements: Docker Desktop (running), Node.js 24+, npm 11.13+, and the Supabase CLI
+Requirements: Docker Desktop (running), Node.js 22.20+, npm 11.13+, and the Supabase CLI
 (`brew install supabase/tap/supabase` on macOS).
 
 ```bash
@@ -157,7 +157,7 @@ The private migrations bootstrap a fresh local database. Running `npm run local:
 
 ### Run the app directly on the host
 
-Requirements: Node.js 24+, npm 11.13+, and a Supabase project (hosted or local Docker).
+Requirements: Node.js 22.20+, npm 11.13+, and a Supabase project (hosted or local Docker).
 
 ### Install and run
 
@@ -189,14 +189,20 @@ GROK_MODEL=grok-4.5
 # Public application URL
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
-# Billing
+# Billing — secret and publishable keys must both be test or both be live
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 STRIPE_SECRET_KEY=sk_test_...
-STRIPE_WEBHOOK_SECRET=
+STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY=true
 STRIPE_PRICE_PRO=
 STRIPE_PRICE_TEAM=
+STRIPE_PRICE_MAX=
 STRIPE_PRICE_PRO_YEARLY=
 STRIPE_PRICE_TEAM_YEARLY=
+STRIPE_PRICE_MAX_YEARLY=
+STRIPE_PRICE_TOKENS_250=
+STRIPE_PRICE_TOKENS_750=
+STRIPE_PRICE_TOKENS_2000=
 TOKEN_ADMIN_GITHUB_LOGIN=your-admin-github-login
 
 # Email notifications
@@ -208,9 +214,10 @@ REFERRAL_SIGNING_SECRET=
 SUPABASE_SERVICE_ROLE_KEY=
 ```
 
-Billing is intentionally test-only. Live Stripe keys and live webhook events
-are rejected. Configure products and prices from the same Stripe test
-environment as the keys.
+Stripe secret and publishable keys must be from the same mode. Test keys
+(`sk_test_` / `pk_test_`) keep checkout in test mode. Live keys (`sk_live_` /
+`pk_live_`) enable real charges. Mixed test/live keys are rejected, and webhook
+events must match the configured mode.
 
 Never expose `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `REFERRAL_SIGNING_SECRET`, or provider API keys through a `NEXT_PUBLIC_` variable.
 
@@ -219,8 +226,8 @@ normalized referral-email hashes and signed opt-out links. Apply the required pr
 50 Tokens for Mid, and 70 Tokens for High coverage. The qualifying
 referral action is the referred user’s first
 successfully completed paid AI action; failed operations are refunded and do not
-qualify. Token purchasing is intentionally not exposed until a payment product
-and fulfillment webhook are configured.
+qualify. Token packs can be purchased from `/buy-tokens` after the matching
+Stripe prices and webhook are configured.
 
 `GITHUB_TOKEN`, Mistral, Stripe, Resend, and service-role credentials are feature-specific. The Supabase public URL and anon key are required for authentication and most dashboard workflows.
 
@@ -233,6 +240,11 @@ and fulfillment webhook are configured.
 | `npm start` | Run the production build |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | Check TypeScript without emitting files |
+| `npm run format:check` | Check formatting for gated source, tests, and workflows |
+| `npm run test:unit` | Run unit and integration tests |
+| `npm run test:coverage` | Run unit tests and enforce coverage thresholds |
+| `npm run test:e2e` | Run Playwright browser smoke tests |
+| `GET /api/health` | Readiness and configuration diagnostics without secrets |
 | `npm run install:backend` | Install and build the CLI package |
 | `npm run build:backend` | Build the existing CLI installation |
 
@@ -284,12 +296,148 @@ npm start
 
 For production, configure the environment variables above, apply the required Supabase schema and RLS policies, register the Stripe webhook at `/api/stripe/webhook`, and set `NEXT_PUBLIC_SITE_URL` to the public origin.
 
+### Stripe products, prices, and webhooks
+
+Create these Stripe objects in the same mode as the API keys:
+
+| Env var | Stripe object | Type |
+| --- | --- | --- |
+| `STRIPE_PRICE_PRO` | Pro plan, $20/month | Recurring monthly price |
+| `STRIPE_PRICE_PRO_YEARLY` | Pro plan, $192/year | Recurring yearly price |
+| `STRIPE_PRICE_TEAM` | Plus plan, $100/month | Recurring monthly price |
+| `STRIPE_PRICE_TEAM_YEARLY` | Plus plan, $960/year | Recurring yearly price |
+| `STRIPE_PRICE_MAX` | Max plan, $250/month | Recurring monthly price |
+| `STRIPE_PRICE_MAX_YEARLY` | Max plan, $2,400/year | Recurring yearly price |
+| `STRIPE_PRICE_TOKENS_250` | Starter pack, 250 Tokens, $10 USD | One-time price |
+| `STRIPE_PRICE_TOKENS_750` | Builder pack, 750 Tokens, $25 USD | One-time price |
+| `STRIPE_PRICE_TOKENS_2000` | Scale pack, 2,000 Tokens, $60 USD | One-time price |
+
+Optional product metadata: `plan_id` of `pro`, `team`, or `max`, and `features` as a JSON string array. Plus keeps the internal `team` key so existing subscriptions stay compatible. Yearly prices are 20% below twelve monthly payments. Token packs are one-time USD purchases: Starter is $10 USD for 250 Tokens ($0.040 per Token), Builder is $25 USD for 750 Tokens (about $0.033 per Token, roughly a 17% volume discount versus Starter), and Scale is $60 USD for 2,000 Tokens ($0.030 per Token, a 25% volume discount versus Starter). Repository scans spend 30 Tokens for Low, 50 Tokens for Mid, and 70 Tokens for High coverage. Store only the Stripe Price IDs in the environment variables above; checkout reads the live amount from Stripe at runtime.
+
+Point a Stripe webhook endpoint at `https://<your-domain>/api/stripe/webhook` and subscribe to:
+
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `customer.subscription.created`
+- `customer.subscription.updated`
+- `customer.subscription.deleted`
+- `invoice.paid`
+- `invoice.payment_failed`
+- `invoice.payment_action_required`
+
+Enable the Stripe Customer Portal for payment-method updates, invoices, and plan changes. Checkout and portal return URLs use `NEXT_PUBLIC_SITE_URL`.
+
+Webhook handling verifies the raw request body, claims each Stripe `event.id` before any billing work runs, and always resynchronizes subscription state from Stripe so out-of-order events cannot overwrite newer status. Token packs are credited only after a paid Checkout Session matches the configured pack price, quantity, amount, and currency.
+
+The claim is an atomic insert on `event_id`. The first delivery stores the event as `processing`. A second delivery of the same id is skipped when the row is already `processed`, asked to retry when another worker is still `processing`, and allowed to run again when the previous attempt is `failed`. After a successful handler the row becomes `processed`. If processing throws, the row becomes `failed` and Stripe can retry.
+
+If the private schema does not already include webhook idempotency storage, add:
+
+```sql
+create table if not exists public.stripe_webhook_events (
+  event_id text primary key,
+  event_type text not null,
+  status text not null default 'processed'
+    check (status in ('processing', 'processed', 'failed')),
+  claimed_at timestamptz not null default now(),
+  processed_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.stripe_webhook_events enable row level security;
+```
+
+If the table already exists from an earlier Krythiq release, migrate it before relying on retry-safe claims:
+
+```sql
+alter table public.stripe_webhook_events
+  add column if not exists status text,
+  add column if not exists claimed_at timestamptz,
+  add column if not exists updated_at timestamptz;
+
+update public.stripe_webhook_events
+set
+  status = coalesce(status, 'processed'),
+  claimed_at = coalesce(claimed_at, processed_at, now()),
+  updated_at = coalesce(updated_at, processed_at, now())
+where status is null
+   or claimed_at is null
+   or updated_at is null;
+
+alter table public.stripe_webhook_events
+  alter column status set default 'processed',
+  alter column status set not null,
+  alter column claimed_at set default now(),
+  alter column claimed_at set not null,
+  alter column updated_at set default now(),
+  alter column updated_at set not null,
+  alter column processed_at drop not null,
+  alter column processed_at drop default;
+
+alter table public.stripe_webhook_events
+  drop constraint if exists stripe_webhook_events_status_check;
+alter table public.stripe_webhook_events
+  add constraint stripe_webhook_events_status_check
+  check (status in ('processing', 'processed', 'failed'));
+```
+
+Existing rows become `processed`, which matches the old behavior of recording an event only after a successful handler. Until that migration runs, Krythiq falls back to the original columns: it still inserts the `event_id` before processing, treats a conflict as a duplicate, and deletes the row if processing fails so Stripe can retry.
+
+Keep that table service-role only.
+
+**Missing-table decision:** if `stripe_webhook_events` is absent, Krythiq writes a loud warning log (`stripe.webhook.idempotency_table_missing`) and still processes the event so billing can recover in local or partially migrated environments. Duplicate Stripe deliveries can then send duplicate billing notifications. Token purchase crediting remains idempotent through `credit_token_purchase`. For production, create the table and set `STRIPE_WEBHOOK_REQUIRE_IDEMPOTENCY=true`. With that flag, a missing table returns HTTP 503 so Stripe retries instead of processing without dedupe. `GET /api/health` reports `checks.stripe.idempotency` as `required` or `optional`; it does not probe the database. If marking an event `processed` or `failed` fails after the handler finishes, Krythiq logs `stripe.webhook.idempotency_state_update_failed` at error level with the event id.
+
+### Cloud Terminal tables
+
+Mobile & Cloud Terminal stores hashed `kry_cloud_` tokens and pairing codes in dedicated tables. If the private schema does not already include them, add:
+
+```sql
+create table if not exists public.cloud_terminal_tokens (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  label text not null,
+  token_prefix text not null,
+  token_hash text not null unique,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+create index if not exists cloud_terminal_tokens_user_id_idx
+  on public.cloud_terminal_tokens (user_id);
+create index if not exists cloud_terminal_tokens_token_hash_idx
+  on public.cloud_terminal_tokens (token_hash);
+alter table public.cloud_terminal_tokens enable row level security;
+revoke all on public.cloud_terminal_tokens from anon, authenticated;
+
+create table if not exists public.cloud_terminal_pairings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  token_id uuid not null,
+  code_hash text not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz
+);
+create index if not exists cloud_terminal_pairings_user_id_idx
+  on public.cloud_terminal_pairings (user_id);
+alter table public.cloud_terminal_pairings enable row level security;
+revoke all on public.cloud_terminal_pairings from anon, authenticated;
+```
+
+Keep both tables service-role only. Do not add policies that let `anon` or `authenticated` roles read hashes.
+
+**Cutover warning:** creating these tables switches Cloud Terminal off the `user_settings.data` fallback. Existing fallback tokens and pairing codes are not copied automatically. If a deployment already stored hashed tokens in settings, migrate those rows into the new tables or plan for users to create new tokens and pair phones again.
+
+**How to tell tables from the fallback:** if those tables are missing, Krythiq stores hashed tokens in `user_settings.data` and writes a structured warning log `cloud.terminal.storage_fallback`. After a signed-in Cloud Terminal request, `GET /api/cloud/tokens` also returns `storageMode` as `tables` or `fallback`. `GET /api/health` does not query the database. For production, create the tables above so token writes no longer share the settings JSON blob.
+
+Fallback writes still serialize per user and compare-and-swap on `user_settings.updated_at`, and a settings save fails with HTTP 503 if those stored secrets cannot be preserved.
+
 Before opening a change, run:
 
 ```bash
 npm run lint
 npm run typecheck
+npm run test:unit
 npm run build
+npm run test:e2e
 ```
 
 
@@ -310,3 +458,9 @@ Hosted commands use the same authenticated AI routes, action prices, account bal
 Each paid request prints a request ID to stderr before submission. After a network interruption, retry with `--request-id <printed-id>` and identical input. The key includes an action/payload digest; a completed retry returns the cached result with no additional charge. Do not change the selected files when recovering an interrupted request. Pending requests return a retryable conflict; refunded requests require a new ID.
 
 The web project now uses `file:backend` for its CLI dependency so `npx krythiq` uses the local build. Run `npm run install:backend` to prepare source checkouts. For a global source installation, build and run `npm install -g ./backend`; verify both `krythiq --version` and `npx krythiq --version`. Registry users can install this release with `npm install -g krythiq@latest`. Apply `20261017020000_cli_session_lifecycle.sql` before deploying the updated server for renewable 90-day terminal authorizations.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, supported Node.js and npm versions, and the checks to run before opening a change.
+
+Please report suspected vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not open a public issue for security reports.

@@ -29,6 +29,7 @@ import { normalizeGitHubRepository } from "@/app/lib/github-repository";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { readScanScope, type ScanScope } from "@/app/lib/ai-settings";
+import { readScanDepth, type CoverageReport, type ScanDepth } from "@/app/lib/scan-core/client";
 
 type Severity = "low" | "medium" | "high" | "critical";
 type Finding = {
@@ -58,7 +59,7 @@ type AiReview = {
 };
 type SystemDesignScenario = { id: "traffic-spike" | "data-growth" | "dependency-failure" | "multi-region" | "cost-pressure"; title: string; status: "ready" | "watch" | "risk" | "unknown"; confidence: "low" | "medium"; reflection: string; evidence: string[]; nextStep: string };
 type SystemDesignAssessment = { summary: string; disclaimer: string; scenarios: SystemDesignScenario[] };
-type ScanResult = { sourceType?: "repository" | "file"; repoUrl: string; totalFindings: number; findings: Finding[]; profile: RepositoryProfile; systemDesign: SystemDesignAssessment; intelligence: ScanIntelligence | null; aiReview?: AiReview | null; scanScope?: ScanScope; scan?: { id?: string; repo?: string; score?: number; created_at?: string } | null };
+type ScanResult = { sourceType?: "repository" | "file"; repoUrl: string; totalFindings: number; findings: Finding[]; profile: RepositoryProfile; systemDesign: SystemDesignAssessment; intelligence: ScanIntelligence | null; aiReview?: AiReview | null; scanScope?: ScanScope; scanDepth?: ScanDepth; coverage?: CoverageReport; scan?: { id?: string; repo?: string; score?: number; created_at?: string } | null };
 type Stage = "validating" | "cloning" | "detecting" | "dependencies" | "reading" | "analyzing" | "recommendations";
 const stages: { id: Stage; title: string; fallback: string }[] = [
   { id: "validating", title: "Validating repository", fallback: "Checking the GitHub URL and preparing isolation." },
@@ -97,6 +98,7 @@ export function ScanWorkspace() {
   const [repoUrl, setRepoUrl] = useState("");
   const [scanTier, setScanTier] = useState<ScanTier>("mid");
   const [analysisScope, setAnalysisScope] = useState<ScanScope>("frontend");
+  const [scanDepth, setScanDepth] = useState<ScanDepth>("standard");
   const [finalTokenBalance, setFinalTokenBalance] = useState<number | null>(null);
   const [phase, setPhase] = useState<"idle" | "scanning" | "done" | "error">("idle");
   const [activeStage, setActiveStage] = useState<Stage | null>(null);
@@ -123,8 +125,11 @@ export function ScanWorkspace() {
   const notify = (message: string) => toast(message);
 
   useEffect(() => {
-    const requestedTier = readScanTier(new URLSearchParams(window.location.search).get("tier"));
+    const params = new URLSearchParams(window.location.search);
+    const requestedTier = readScanTier(params.get("tier"));
     if (requestedTier) setScanTier(requestedTier);
+    const requestedRepo = params.get("repo");
+    if (requestedRepo) setRepoUrl(requestedRepo);
   }, []);
 
   const saveReportSelection = async (next: Set<string>) => {
@@ -235,7 +240,7 @@ export function ScanWorkspace() {
     try {
       const response = await fetch("/api/scan/github", {
         method: "POST", headers: buildTeamAuthHeaders(token, selectedTeamId, { "Content-Type": "application/json", Accept: "text/event-stream", "Idempotency-Key": `repo-scan:${crypto.randomUUID()}` }),
-        body: JSON.stringify({ repoUrl: normalizedUrl, scanTier, options: { scanScope: analysisScope } }),
+        body: JSON.stringify({ repoUrl: normalizedUrl, scanTier, options: { scanScope: analysisScope, scanDepth } }),
         signal: controller.signal,
       });
       if (response.status === 402) {
@@ -376,6 +381,18 @@ export function ScanWorkspace() {
             </div>
           </fieldset>
           <fieldset disabled={phase === "scanning"}>
+            <legend className="text-sm font-medium">Analysis depth</legend>
+            <p className="mt-1 text-xs text-muted-foreground">Depth controls which deterministic analyzers run. It does not change Token cost or AI usage.</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(["quick", "standard", "deep"] as const).map((depth) => (
+                <label key={depth} className="cursor-pointer">
+                  <input type="radio" name="scan-depth" className="peer sr-only" checked={scanDepth === depth} onChange={() => setScanDepth(readScanDepth(depth) ?? "standard")} />
+                  <span className="block rounded-lg border border-transparent px-3 py-2 text-sm capitalize text-muted-foreground transition hover:bg-white/[0.03] peer-checked:border-white/10 peer-checked:bg-white/[0.06] peer-checked:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:opacity-60">{depth}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset disabled={phase === "scanning"}>
             <legend className="text-sm font-medium">Scan coverage</legend>
             <div className="mt-3 grid max-w-3xl gap-2.5 sm:grid-cols-3">
               {(Object.keys(scanTierCatalog) as ScanTier[]).map((tier) => {
@@ -421,9 +438,24 @@ export function ScanWorkspace() {
     {phase === "scanning" && <div className="grid gap-4 md:grid-cols-4">{Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-28" />)}</div>}
 
     {result && <section className="space-y-6">
+      {result.coverage && result.coverage.completeness !== "complete" ? (
+        <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+          <p className="font-medium">This scan is incomplete. Unexamined files were not treated as passing.</p>
+          <p className="mt-1 text-xs text-amber-100/80">
+            Read {result.coverage.counts.read} of {result.coverage.counts.eligible} eligible files.
+            {result.coverage.counts.skippedByLimits ? ` ${result.coverage.counts.skippedByLimits} skipped by limits.` : ""}
+            {result.coverage.counts.failedReads ? ` ${result.coverage.counts.failedReads} failed to read.` : ""}
+          </p>
+          {result.coverage.reasons.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">{result.coverage.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null}
+        </div>
+      ) : result.coverage ? (
+        <div role="status" className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
+          Coverage complete for this {result.coverage.depth} scan: {result.coverage.counts.read} files read.
+        </div>
+      ) : null}
       <ActionSearchBar actions={actions} />
       <BentoGrid className="auto-rows-[8rem] grid-cols-1 gap-4 md:grid-cols-4"><Metric className="md:col-span-2 md:row-span-2" title="Overall risk" value={`${score}/100`} detail={score >= 75 ? "Needs attention" : score >= 55 ? "Review recommended" : "Lower observed risk"} /><Metric className="md:col-span-2" title="Total findings" value={String(result.totalFindings)} detail="Static checks completed" /><Metric title="Code issues" value={String(categoryCount("code"))} detail="Risky-code rules" /><Metric title="Secret exposure" value={String(categoryCount("secrets"))} detail="Credential-pattern rules" /></BentoGrid>
-      <BentoGrid className="auto-rows-auto grid-cols-1 gap-3 md:grid-cols-6"><BentoPanel className="md:col-span-3 md:row-span-2"><h2 className="text-lg font-semibold">{result.sourceType === "file" ? "File overview" : "Repository overview"}</h2><p className="mt-3 text-sm leading-6 text-muted-foreground">{result.profile.metadata.description ?? "No description is available."}</p>{result.profile.manifests.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{result.profile.manifests.map((manifest) => <Badge key={manifest} variant="outline">{manifest}</Badge>)}</div>}</BentoPanel><Coverage label={result.sourceType === "file" ? "File scanned" : "Source files scanned"} value={result.profile.metrics.scannedFiles.toLocaleString()} detail={result.sourceType === "file" ? result.repoUrl : `${result.profile.metrics.repositoryFiles.toLocaleString()} files in repository tree`} /><Coverage label="Lines analyzed" value={result.profile.metrics.scannedLines.toLocaleString()} detail={formatBytes(result.profile.metrics.scannedBytes)} />{result.sourceType === "file" ? <Coverage className="md:col-span-2" label="Detected language" value={result.profile.languages[0]?.name ?? "Text"} detail="Processed only for this request" /> : <><Coverage label="Directories" value={result.profile.metrics.directories.toLocaleString()} detail={`Default branch: ${result.profile.metadata.defaultBranch}`} /><Coverage label="GitHub activity" value={`${result.profile.metadata.stars} stars`} detail={`${result.profile.metadata.forks} forks · ${result.profile.metadata.openIssues} open issues`} /><Coverage className="md:col-span-2" label="Visibility" value={result.profile.metadata.visibility} detail={result.profile.metadata.pushedAt ? `Pushed ${new Date(result.profile.metadata.pushedAt).toLocaleDateString()}` : "Push date unavailable"} /></>}</BentoGrid>
+      <BentoGrid className="hidden auto-rows-auto grid-cols-1 gap-3 md:grid md:grid-cols-6"><BentoPanel className="md:col-span-3 md:row-span-2"><h2 className="text-lg font-semibold">{result.sourceType === "file" ? "File overview" : "Repository overview"}</h2><p className="mt-3 text-sm leading-6 text-muted-foreground">{result.profile.metadata.description ?? "No description is available."}</p>{result.profile.manifests.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{result.profile.manifests.map((manifest) => <Badge key={manifest} variant="outline">{manifest}</Badge>)}</div>}</BentoPanel><Coverage label={result.sourceType === "file" ? "File scanned" : "Source files scanned"} value={result.profile.metrics.scannedFiles.toLocaleString()} detail={result.sourceType === "file" ? result.repoUrl : `${result.profile.metrics.repositoryFiles.toLocaleString()} files in repository tree`} /><Coverage label="Lines analyzed" value={result.profile.metrics.scannedLines.toLocaleString()} detail={formatBytes(result.profile.metrics.scannedBytes)} />{result.sourceType === "file" ? <Coverage className="md:col-span-2" label="Detected language" value={result.profile.languages[0]?.name ?? "Text"} detail="Processed only for this request" /> : <><Coverage label="Directories" value={result.profile.metrics.directories.toLocaleString()} detail={`Default branch: ${result.profile.metadata.defaultBranch}`} /><Coverage label="GitHub activity" value={`${result.profile.metadata.stars} stars`} detail={`${result.profile.metadata.forks} forks · ${result.profile.metadata.openIssues} open issues`} /><Coverage className="md:col-span-2" label="Visibility" value={result.profile.metadata.visibility} detail={result.profile.metadata.pushedAt ? `Pushed ${new Date(result.profile.metadata.pushedAt).toLocaleDateString()}` : "Push date unavailable"} /></>}</BentoGrid>
 
       {result.aiReview ? (
         <div id="ai-ui-review" className="space-y-4">
@@ -542,9 +574,16 @@ export function ScanWorkspace() {
 
       {result.intelligence ? <Card id="repository-intelligence" className="border-violet-500/30 bg-card"><CardHeader><div className="flex items-center justify-between gap-3"><CardTitle>Mistral repository intelligence</CardTitle><Badge className="border-violet-500/30 bg-violet-500/10 text-violet-300">AI analysis</Badge></div></CardHeader><CardContent className="space-y-5"><p className="text-sm leading-6">{result.intelligence.summary}</p><div className="grid gap-3 md:grid-cols-2"><Detail label="Architecture" value={result.intelligence.architecture} /><Detail label="Security posture" value={result.intelligence.securityPosture} /></div><div><p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Priorities</p><div className="mt-2 grid gap-2">{result.intelligence.priorities.map((priority) => <div key={priority.title} className="rounded-xl border border-border bg-black/20 p-3"><div className="flex items-center justify-between gap-3"><p className="text-sm font-medium">{priority.title}</p><Badge variant="outline" className="capitalize">{priority.effort} effort</Badge></div><p className="mt-1 text-xs leading-5 text-muted-foreground">{priority.reason}</p></div>)}</div></div>{result.intelligence.observations.length > 0 && <div><p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Observations</p><ul className="mt-2 grid gap-2 text-sm text-muted-foreground md:grid-cols-2">{result.intelligence.observations.map((item) => <li key={item} className="rounded-lg bg-muted/30 p-3">{item}</li>)}</ul></div>}</CardContent></Card> : result.scanScope !== "frontend" ? <Card><CardContent className="p-5"><p className="text-sm font-medium">AI repository intelligence unavailable</p><p className="mt-1 text-xs text-muted-foreground">The static scan completed normally. Configure MISTRAL_API_KEY in production to add bounded architecture and remediation analysis.</p></CardContent></Card> : null}
 
+      <div className="hidden md:block">
       <TechnologyCloud languages={result.profile.languages.map((language) => language.name)} technologies={result.profile.technologies ?? []} dependencies={result.profile.dependencies ?? []} />
+      </div>
 
-      <BentoGrid className="auto-rows-auto grid-cols-1 gap-4 lg:grid-cols-6">
+      <details className="rounded-2xl border border-border p-4 md:hidden">
+        <summary className="min-h-11 cursor-pointer text-sm font-medium">Repository details</summary>
+        <p className="mt-3 text-sm text-muted-foreground">{result.profile.metrics.scannedFiles.toLocaleString()} files · {result.profile.metrics.scannedLines.toLocaleString()} lines</p>
+      </details>
+
+      <BentoGrid className="hidden auto-rows-auto grid-cols-1 gap-4 md:grid lg:grid-cols-6">
         <BentoPanel className="lg:col-span-4"><h2 className="text-base font-semibold">Language composition</h2><div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={result.profile.languages.slice(0, 8)} layout="vertical" margin={{ left: 8, right: 16 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} /><XAxis type="number" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} /><YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} /><Tooltip formatter={(value, name) => [name === "percent" ? `${value}%` : value, name === "percent" ? "GitHub bytes" : name]} contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8 }} /><Bar dataKey="percent" fill="#38bdf8" radius={[0, 5, 5, 0]} /></BarChart></ResponsiveContainer></div></BentoPanel>
         <BentoPanel className="lg:col-span-2"><h2 className="text-base font-semibold">File types</h2><div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={result.profile.fileTypes.slice(0, 8)} dataKey="lines" nameKey="name" innerRadius={54} outerRadius={88} paddingAngle={3}>{result.profile.fileTypes.slice(0, 8).map((entry, index) => <Cell key={entry.name} fill={["#38bdf8", "#a78bfa", "#34d399", "#fbbf24", "#fb7185", "#60a5fa", "#f97316", "#94a3b8"][index]} />)}</Pie><Tooltip formatter={(value, name) => [Number(value).toLocaleString(), `${name} lines`]} contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8 }} /></PieChart></ResponsiveContainer></div></BentoPanel>
         <BentoPanel className="lg:col-span-2"><h2 className="text-base font-semibold">Severity distribution</h2><div className="mt-4 h-64"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={severityChart} dataKey="value" nameKey="name" innerRadius={48} outerRadius={76} paddingAngle={4}>{severityChart.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value, name) => [value, String(name).toUpperCase()]} contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8 }} /></PieChart></ResponsiveContainer></div></BentoPanel>
@@ -553,7 +592,7 @@ export function ScanWorkspace() {
       </BentoGrid>
       {result.sourceType !== "file" && result.scanScope !== "frontend" && <SystemDesignOverview result={result.systemDesign} docsHref="/documentation/system-design" />}
       <div id="findings" className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"><div><h2 className="text-xl font-semibold">Findings</h2><p className="mt-1 text-sm text-muted-foreground">{result.totalFindings === 0 ? "No high-confidence static findings were detected in the supported files." : result.scan?.id ? `${reportSelection.size} of ${result.totalFindings} findings saved to this report${savingReportSelection ? " · Saving…" : ""}` : `${result.totalFindings} findings detected.`}</p></div><div className="flex flex-wrap items-center gap-3">{result.scan?.id && result.totalFindings > 0 ? <label className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={reportSelection.size === result.totalFindings} onCheckedChange={(checked) => void saveReportSelection(checked ? new Set(result.findings.map(findingKey)) : new Set())} disabled={savingReportSelection} /><span>Save all to report</span></label> : null}<Button variant="outline" size="sm" onClick={() => download("krythiq-findings.json", JSON.stringify(result, null, 2), "application/json")}><Download /> JSON</Button><Button variant="outline" size="sm" onClick={() => download("krythiq-findings.csv", ["severity,category,file,line,type,message", ...result.findings.map((f) => [f.severity, f.category ?? "code", f.file, f.line, f.type, f.message].map(csvCell).join(","))].join("\n"), "text/csv")}><Download /> CSV</Button></div></div>
-      <BentoPanel><div className="grid gap-3 md:grid-cols-[1fr_160px_160px]"><div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search file, rule, or message" className="pl-9" /></div><select value={severity} onChange={(event) => setSeverity(event.target.value as "all" | Severity)} className="h-8 rounded-lg border border-input bg-card px-2 text-sm"><option value="all">All severities</option>{(["critical", "high", "medium", "low"] as Severity[]).map((level) => <option key={level} value={level}>{level} ({counts[level]})</option>)}</select><select value={sort} onChange={(event) => setSort(event.target.value as "severity" | "path")} className="h-8 rounded-lg border border-input bg-card px-2 text-sm"><option value="severity">Sort by severity</option><option value="path">Sort by path</option></select></div></BentoPanel>
+      <BentoPanel><div className="grid gap-3 md:grid-cols-[1fr_160px_160px]"><div className="relative"><Search className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search file, rule, or message" className="h-11 pl-9" /></div><select value={severity} onChange={(event) => setSeverity(event.target.value as "all" | Severity)} className="h-11 rounded-lg border border-input bg-card px-2 text-sm"><option value="all">All severities</option>{(["critical", "high", "medium", "low"] as Severity[]).map((level) => <option key={level} value={level}>{level} ({counts[level]})</option>)}</select><select value={sort} onChange={(event) => setSort(event.target.value as "severity" | "path")} className="h-11 rounded-lg border border-input bg-card px-2 text-sm"><option value="severity">Sort by severity</option><option value="path">Sort by path</option></select></div></BentoPanel>
       <div className="space-y-3">
         {findings.length === 0 ? <Card className={result.totalFindings === 0 ? "border-emerald-500/20 bg-emerald-500/5" : ""}><CardContent className="p-10 text-center">{result.totalFindings === 0 ? <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-400" /> : <Filter className="mx-auto h-6 w-6 text-muted-foreground" />}<p className="mt-3 font-medium">{result.totalFindings === 0 ? "Static scan completed cleanly" : "No matching findings"}</p><p className="mx-auto mt-1 max-w-lg text-sm text-muted-foreground">{result.totalFindings === 0 ? "No supported rule matched. This is a useful signal, not a guarantee: runtime behavior, dependencies, and supply-chain risk were not assessed." : "Try clearing the search or choosing another severity."}</p></CardContent></Card> : findings.map((finding) => {
           const key = findingKey(finding); const isExpanded = expanded === key; const isIgnored = ignored.has(key);

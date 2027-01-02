@@ -138,7 +138,7 @@ export async function deliverWebhooks(
             body: JSON.stringify({
               status: "failed",
               attempt_count: 1,
-              last_error: errorText,
+              last_error: errorText.slice(0, 500),
               next_retry_at: getRetryAt(),
               updated_at: new Date().toISOString(),
             }),
@@ -165,7 +165,7 @@ export async function deliverWebhooks(
           body: JSON.stringify({
             status: "failed",
             attempt_count: 1,
-            last_error: messageFromError(error, "Webhook delivery failed"),
+            last_error: messageFromError(error, "Webhook delivery failed").slice(0, 500),
             next_retry_at: getRetryAt(),
             updated_at: new Date().toISOString(),
           }),
@@ -230,7 +230,7 @@ export async function retryDeliveries(
           body: JSON.stringify({
             status: "failed",
             attempt_count: delivery.attempt_count + 1,
-            last_error: await res.text(),
+            last_error: (await res.text()).slice(0, 500),
             next_retry_at: getRetryAt(),
             updated_at: new Date().toISOString(),
           }),
@@ -244,7 +244,7 @@ export async function retryDeliveries(
         body: JSON.stringify({
           status: "failed",
           attempt_count: delivery.attempt_count + 1,
-          last_error: messageFromError(error, "Webhook retry failed"),
+          last_error: messageFromError(error, "Webhook retry failed").slice(0, 500),
           next_retry_at: getRetryAt(),
           updated_at: new Date().toISOString(),
         }),

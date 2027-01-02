@@ -1,72 +1,61 @@
 import { NextResponse } from "next/server";
-import {
-  RequestAuthError,
-  getSupabaseEnv,
-  requireRequestAuth,
-  supabaseFetch,
-} from "@/app/lib/server/supabaseRest";
-import { getStripeConfig, stripe } from "@/app/lib/stripe";
+import { formatPlanName } from "@/app/lib/billing-plans";
+import { getStripeClient, getStripeConfig } from "@/app/lib/stripe";
+import { RequestAuthError } from "@/app/lib/server/supabaseRest";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
+import { loadBillingCustomer } from "@/app/lib/server/stripe-customer";
+import { subscriptionPeriodEnd } from "@/app/lib/server/stripe-billing";
+import { logServerError } from "@/app/lib/server/logger";
 
 export const runtime = "nodejs";
 
-function formatPlanName(priceId: string | null) {
-  const { pricePro, priceTeam, priceProYearly, priceTeamYearly } = getStripeConfig();
-  if (!priceId) return "No active plan";
-  if (priceId === priceTeam || priceId === priceTeamYearly) return "Plus";
-  if (priceId === pricePro || priceId === priceProYearly) return "Pro";
-  return "Custom";
-}
-
 export async function GET(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
-    const { secretKey } = getStripeConfig();
+    const { accessToken, userId } = await requireVerifiedRequestAuth(request);
+    const config = getStripeConfig();
 
-    if (!secretKey) {
+    if (!config.configured) {
       return NextResponse.json({
         configured: false,
+        testMode: true,
         customer: null,
         subscription: null,
         invoices: [],
       });
     }
 
-    const env = getSupabaseEnv();
-    const customerRes = await supabaseFetch(
-      env,
-      `billing_customers?user_id=eq.${userId}&select=stripe_customer_id,stripe_subscription_id,status,price_id,current_period_end&limit=1`,
-      { accessToken },
-    );
-
-    if (!customerRes.ok) {
-      return NextResponse.json({ error: await customerRes.text() }, { status: 500 });
-    }
-
-    const customerRows = await customerRes.json();
-    const customer = customerRows?.[0] as
-      | {
-          stripe_customer_id?: string | null;
-          stripe_subscription_id?: string | null;
-          status?: string | null;
-          price_id?: string | null;
-          current_period_end?: string | null;
-        }
-      | undefined;
-
+    const customer = await loadBillingCustomer(userId, accessToken);
     const customerId = customer?.stripe_customer_id ?? null;
     if (!customerId) {
       return NextResponse.json({
         configured: true,
+        testMode: config.testMode,
         customer: null,
         subscription: null,
         invoices: [],
       });
     }
 
+    const stripe = getStripeClient();
     const invoiceList = await stripe.invoices.list({
       customer: customerId,
       limit: 6,
     });
+
+    let status = customer?.status ?? "inactive";
+    let priceId = customer?.price_id ?? null;
+    let currentPeriodEnd = customer?.current_period_end ?? null;
+
+    if (customer?.stripe_subscription_id) {
+      try {
+        const live = await stripe.subscriptions.retrieve(customer.stripe_subscription_id);
+        status = live.status;
+        priceId = live.items.data[0]?.price?.id ?? priceId;
+        currentPeriodEnd = subscriptionPeriodEnd(live) ?? currentPeriodEnd;
+      } catch (error) {
+        logServerError("billing.summary.subscription_refresh_failed", error);
+      }
+    }
 
     const invoices = invoiceList.data
       .slice()
@@ -82,24 +71,26 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       configured: true,
+      testMode: config.testMode,
       customer: {
         stripeCustomerId: customerId,
       },
       subscription: {
-        status: customer?.status ?? "inactive",
-        priceId: customer?.price_id ?? null,
-        planName: formatPlanName(customer?.price_id ?? null),
-        currentPeriodEnd: customer?.current_period_end ?? null,
+        status,
+        priceId,
+        planName: formatPlanName(priceId, config),
+        currentPeriodEnd,
       },
       invoices,
     });
   } catch (error) {
     if (error instanceof RequestAuthError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: error.status === 403 ? "Verify your email to view billing." : "Unauthorized" },
+        { status: error.status },
+      );
     }
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to load billing summary." },
-      { status: 500 },
-    );
+    logServerError("billing.summary.failed", error);
+    return NextResponse.json({ error: "Unable to load billing summary." }, { status: 500 });
   }
 }

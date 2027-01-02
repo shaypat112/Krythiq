@@ -16,6 +16,11 @@ export interface KrythiqConfig {
     publish?: boolean;
     rules?: string;
   };
+  ai?: {
+    provider?: string;
+    model?: string;
+    ollamaHost?: string;
+  };
 }
 
 export function defineConfig(config: KrythiqConfig): KrythiqConfig {

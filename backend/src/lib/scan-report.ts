@@ -18,7 +18,7 @@ export interface Finding {
   message: string;
   snippet?: string;
   suggestion?: string;
-  source: "rules" | "semgrep" | "npm-audit" | "ai";
+  source: "builtin-rules" | "rules" | "semgrep" | "npm-audit" | "ai" | "code-graph";
 }
 export const SEVERITY_SCORE: Record<Severity, number> = { low: 30, medium: 55, high: 75, critical: 90 };
 export function exceedsThreshold(findings: Finding[], severity: Severity) {
@@ -29,12 +29,12 @@ function cell(value: string | number) {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
 }
 
-export function renderReport(findings: Finding[], format: ReportFormat, aiSummary: string | null = null): string {
-  if (format === "json") return JSON.stringify({ findings, aiSummary }, null, 2) + "\n";
+export function renderReport(findings: Finding[], format: ReportFormat, aiSummary: string | null = null, coverage: unknown = undefined): string {
+  if (format === "json") return JSON.stringify(coverage === undefined ? { findings, aiSummary } : { findings, aiSummary, coverage }, null, 2) + "\n";
   if (format === "sarif") return JSON.stringify(toSarif(findings), null, 2) + "\n";
   if (format === "markdown") {
     const rows = findings.map(f => `| ${[f.severity, f.file, f.line, f.type, f.message].map(cell).join(" | ")} |`);
-    return ["# Krythiq Scan Report", "", "| Severity | File | Line | Type | Message |", "|---|---|---|---|---|", ...rows, ...(aiSummary ? ["", "## AI Summary", "", aiSummary] : []), ""].join("\n");
+    return ["# Krythiq Scan Report", "", "| Severity | File | Line | Type | Message |", "|---|---|---|---|---|", ...rows, ...(aiSummary ? ["", "## AI-generated summary", "", "This section is optional AI output. It does not change the deterministic findings.", "", aiSummary] : []), ""].join("\n");
   }
   const tones = { low: chalk.blue, medium: chalk.yellow, high: chalk.red, critical: chalk.bgRed.white };
   const rows = findings.flatMap(f => [
@@ -43,15 +43,15 @@ export function renderReport(findings: Finding[], format: ReportFormat, aiSummar
     ...(f.snippet ? [`  → ${terminalText(f.snippet)}`] : []),
     ...(f.suggestion ? [`  fix ${terminalText(f.suggestion)}`] : []), "",
   ]);
-  return [...rows, findings.length ? `${findings.length} issue(s) detected` : "No issues found in the checks that ran.", ...(aiSummary ? ["", "AI summary", terminalText(aiSummary)] : []), ""].join("\n");
+  return [...rows, findings.length ? `${findings.length} issue(s) detected` : "No issues found in the checks that ran.", ...(aiSummary ? ["", "AI-generated summary (not a deterministic finding)", terminalText(aiSummary)] : []), ""].join("\n");
 }
 
-export function parseScanReport(value: unknown): { findings: Finding[]; aiSummary: string | null } {
+export function parseScanReport(value: unknown): { findings: Finding[]; aiSummary: string | null; coverage: unknown } {
   if (!value || typeof value !== "object" || !("findings" in value) || !Array.isArray(value.findings) || value.findings.length > 100_000) {
     throw new Error("Expected a Krythiq JSON report with a findings array (at most 100,000 findings).");
   }
   const findings = value.findings as unknown[];
-  const sources = ["rules", "semgrep", "npm-audit", "ai"];
+  const sources = ["builtin-rules", "rules", "semgrep", "npm-audit", "ai", "code-graph"];
   for (const [index, finding] of findings.entries()) {
     const f = finding as Partial<Finding> | null;
     if (!f || typeof f !== "object" || typeof f.file !== "string" || !f.file ||
@@ -66,7 +66,7 @@ export function parseScanReport(value: unknown): { findings: Finding[]; aiSummar
   }
   const summary = "aiSummary" in value ? value.aiSummary : null;
   if (summary !== null && typeof summary !== "string") throw new Error("aiSummary must be a string or null.");
-  return { findings: findings as Finding[], aiSummary: summary };
+  return { findings: findings as Finding[], aiSummary: summary, coverage: "coverage" in value ? value.coverage : undefined };
 }
 
 function toSarif(findings: Finding[]) {

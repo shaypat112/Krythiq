@@ -24,6 +24,7 @@ import {
   readScanScope,
 } from "@/app/lib/ai-settings";
 import { scanCheckpointsForScope } from "@/app/lib/scanner/checkpoints";
+import { readScanDepth } from "@/app/lib/scan-core";
 
 export const runtime = "nodejs";
 
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
     if (!repoUrlForFailure || !accessTokenForFailure) return;
     try {
       await deliverWebhooks(getSupabaseEnv(), accessTokenForFailure, {
-        userId: requireRequestAuth(request).userId,
+        userId: (await requireRequestAuth(request)).userId,
         event: "scan.failed",
         payload: { repo_url: repoUrlForFailure, error: message },
       });
@@ -82,7 +83,8 @@ export async function POST(request: Request) {
     };
     const scanScope =
       readScanScope(body?.options?.scanScope) ?? aiSettings.defaultScanScope;
-    const options = { ...(body?.options ?? {}), scanTier, scanScope };
+    const scanDepth = readScanDepth(body?.options?.scanDepth) ?? "standard";
+    const options = { ...(body?.options ?? {}), scanTier, scanScope, scanDepth };
 
     const idempotencyKey = readIdempotencyKey(request);
     if (!idempotencyKey) {
@@ -168,7 +170,7 @@ export async function POST(request: Request) {
       });
     }
     if (error instanceof RequestAuthError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: error.status === 403 ? error.message : "Unauthorized" }, { status: error.status });
     }
     const message = getErrorMessage(error);
     logServerError("scan.request_failed", error);
@@ -191,6 +193,6 @@ export async function POST(request: Request) {
     if (message.includes("Scan failed")) {
       return NextResponse.json({ error: message }, { status: 500 });
     }
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Scan failed." }, { status: 500 });
   }
 }

@@ -88,9 +88,9 @@ async function ensurePlanAllowance(userId: string, action: TokenAction, idempote
   if (!entitlements.unlimitedTokens) return;
   const since = encodeURIComponent(new Date(Date.now() - 60_000).toISOString());
   const recentResponse = await adminSupabaseFetch(`ai_token_usages?user_id=eq.${encodeURIComponent(userId)}&created_at=gte.${since}&select=id&limit=${entitlements.expensiveActionsPerMinute + 1}`);
-  if (!recentResponse.ok) throw new Error("Unable to verify the Plus fair-use limit.");
+  if (!recentResponse.ok) throw new Error(`Unable to verify the ${entitlements.label} fair-use limit.`);
   const recent = await recentResponse.json() as Array<{ id: string }>;
-  if (recent.length >= entitlements.expensiveActionsPerMinute) throw new PlanRateLimitError("Plus fair-use limit reached. Try again in one minute.");
+  if (recent.length >= entitlements.expensiveActionsPerMinute) throw new PlanRateLimitError(`${entitlements.label} fair-use limit reached. Try again in one minute.`);
   const balance = await rpc<number>("token_balance_for", { target_user_id: userId });
   const required = tokenActionCatalog[action].cost;
   if (Number(balance) >= required) return;
@@ -101,11 +101,11 @@ async function ensurePlanAllowance(userId: string, action: TokenAction, idempote
       user_id: userId,
       amount: required - Number(balance),
       transaction_type: "admin_adjustment",
-      description: "Plus fair-use Token allowance",
-      idempotency_key: `plus:${userId}:${idempotencyKey}`,
+      description: `${entitlements.label} fair-use Token allowance`,
+      idempotency_key: `${entitlements.plan}:${userId}:${idempotencyKey}`,
     }),
   });
-  if (!response.ok) throw new Error("Unable to apply the Plus plan allowance.");
+  if (!response.ok) throw new Error(`Unable to apply the ${entitlements.label} plan allowance.`);
 }
 
 async function ensureTokenAction(action: TokenAction) {

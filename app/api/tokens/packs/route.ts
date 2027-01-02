@@ -1,22 +1,22 @@
 import { NextResponse } from "next/server";
-import { stripe, getStripeConfig } from "@/app/lib/stripe";
+import { getStripeClient, getStripeConfig } from "@/app/lib/stripe";
 import { TOKEN_PACKS, getConfiguredTokenPack } from "@/app/lib/token-packs";
-import {
-  RequestAuthError,
-  requireRequestAuth,
-} from "@/app/lib/server/supabaseRest";
+import { RequestAuthError } from "@/app/lib/server/supabaseRest";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
+import { logServerError } from "@/app/lib/server/logger";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    requireRequestAuth(request);
-    const { secretKey, publishableKey } = getStripeConfig();
+    await requireVerifiedRequestAuth(request);
+    const config = getStripeConfig();
 
-    if (!secretKey || !publishableKey) {
-      return NextResponse.json({ error: "Stripe test checkout is not configured." }, { status: 503 });
+    if (!config.configured) {
+      return NextResponse.json({ configured: false, testMode: true, packs: [] });
     }
 
+    const stripe = getStripeClient();
     const packs = await Promise.all(
       Object.values(TOKEN_PACKS).map(async (catalogPack) => {
         const pack = getConfiguredTokenPack(catalogPack.id);
@@ -35,11 +35,15 @@ export async function GET(request: Request) {
       }),
     );
 
-    return NextResponse.json({ packs });
+    return NextResponse.json({ configured: true, testMode: config.testMode, packs });
   } catch (error) {
     if (error instanceof RequestAuthError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: error.status === 403 ? "Verify your email to buy Tokens." : "Unauthorized" },
+        { status: error.status },
+      );
     }
+    logServerError("tokens.packs.failed", error);
     return NextResponse.json({ error: "Unable to load token packs." }, { status: 500 });
   }
 }

@@ -149,17 +149,21 @@ test("allows a manual slug or URL when GitHub is disconnected", async ({
   await expect(
     page.getByRole("button", { name: "Connect GitHub" }),
   ).toBeVisible();
+  await expect(page.getByText("Analysis depth")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "standard" })).toBeChecked();
 
   const input = page.getByRole("textbox", { name: "GitHub repository" });
   for (const value of ["acme/manual", "https://github.com/oss/unlisted.git/"]) {
     await input.fill(value);
     const request = page.waitForRequest("**/api/scan/github");
     await input.press("Enter");
-    expect((await request).postDataJSON().repoUrl).toBe(
+    const payload = (await request).postDataJSON();
+    expect(payload.repoUrl).toBe(
       value.startsWith("https:")
         ? "https://github.com/oss/unlisted"
         : "https://github.com/acme/manual",
     );
+    expect(payload.options.scanDepth).toBe("standard");
     await expect(
       page.getByText("Scan request captured by test."),
     ).toBeVisible();

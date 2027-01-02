@@ -18,7 +18,7 @@ const findingKey = (finding: StoredFinding) => `${finding.file ?? ""}:${finding.
 
 export async function PATCH(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const selectedTeamId = extractSelectedTeamId(request);
     const body = await request.json();
     const scanId = typeof body?.scanId === "string" ? body.scanId.trim() : "";

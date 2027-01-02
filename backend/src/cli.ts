@@ -10,6 +10,7 @@ import { authCommand } from "./commands/auth.js";
 import { connectCommand } from "./commands/connect.js";
 import { whoamiCommand } from "./commands/whoami.js";
 import { reviewCommand, askCommand } from "./commands/ai.js";
+import { aiConfigureCommand, aiDoctorCommand, aiModelsCommand, aiProvidersCommand } from "./commands/ai-admin.js";
 import { tokenCommand } from "./commands/token.js";
 import { checkUpdate } from "./utils/update.js";
 
@@ -18,7 +19,7 @@ export async function runCli() {
   const pkg = require("../package.json");
 
   // Check for updates in background (non-blocking)
-  if (!["doctor", "report"].includes(process.argv[2] ?? "")) checkUpdate(pkg.name, pkg.version);
+  if (!["doctor", "report"].includes(process.argv[2] ?? "") && !process.argv.includes("--offline")) checkUpdate(pkg.name, pkg.version);
 
   const program = new Command();
 
@@ -42,8 +43,10 @@ export async function runCli() {
   program
     .command("run <command>")
     .description('wrap a process and analyze its output (e.g. krythiq run "npm start")')
+    .option("--ai", "enable AI analysis of stack traces", true)
     .option("--no-ai", "disable AI analysis, just pipe output")
-    .option("--model <model>", "Anthropic model to use", "claude-sonnet-4-20250514")
+    .option("--provider <provider>", "AI provider: ollama, anthropic, mistral, or groq")
+    .option("--model <model>", "model to use", "claude-sonnet-4-20250514")
     .option("--verbose", "print debug info from krythiq itself")
     .allowUnknownOption()
     .action(runCommand);
@@ -58,12 +61,18 @@ export async function runCli() {
     .option("--rules <path>", "path to custom rules JSON (default: .krythiq/rules.json)")
     .option("--output <path>", "save the selected report format to a local file")
     .option("--overwrite", "replace an existing --output file")
+    .option("--no-builtin-rules", "skip the built-in Krythiq rule pack")
     .option("--no-semgrep", "skip the Semgrep engine")
     .option("--no-audit", "skip the npm audit engine")
     .option("--save", "save this free static scan to Krythiq.dev Recent Scans")
     .option("--publish", "publish scan summary to Supabase scan_history")
-    .option("--ai", "enable a Mistral remediation summary")
-    .option("--ai-model <model>", "Mistral model name", "mistral-large-latest")
+    .option("--ai", "enable an optional AI remediation summary")
+    .option("--no-ai", "disable AI even if config or environment enables it")
+    .option("--ai-model <model>", "model name for the scan summary", "mistral-large-latest")
+    .option("--provider <provider>", "AI provider for the optional summary")
+    .option("--model <model>", "model name; overrides --ai-model when set")
+    .addOption(new Option("--depth <level>", "deterministic scan depth").choices(["quick", "standard", "deep"]).default("standard"))
+    .option("--offline", "run a local scan with no network lookups, publishing, or hosted AI")
     .action(scanCommand);
 
   program
@@ -114,6 +123,8 @@ export async function runCli() {
     .option("--yes", "confirm sending this file and spending 15 Tokens")
     .option("--json", "print the full response as JSON")
     .option("--request-id <id>", "reuse an idempotency key after an interrupted request")
+    .option("--provider <provider>", "ollama, mistral, groq, anthropic, or hosted")
+    .option("--model <model>", "model name for a direct provider")
     .action(reviewCommand);
 
   program
@@ -123,7 +134,15 @@ export async function runCli() {
     .option("--yes", "confirm sending these files and spending 10 Tokens")
     .option("--json", "print the full response as JSON")
     .option("--request-id <id>", "reuse an idempotency key after an interrupted request")
+    .option("--provider <provider>", "ollama, mistral, groq, anthropic, or hosted")
+    .option("--model <model>", "model name for a direct provider")
     .action(askCommand);
+
+  const ai = program.command("ai").description("inspect and configure optional AI providers");
+  ai.command("providers").description("list AI providers").option("--json", "print JSON").action(aiProvidersCommand);
+  ai.command("models").description("list models for a provider").option("--provider <provider>", "provider id", "ollama").option("--json", "print JSON").action(aiModelsCommand);
+  ai.command("doctor").description("check the selected AI provider without uploading source").option("--provider <provider>", "provider id").option("--json", "print JSON").action(aiDoctorCommand);
+  ai.command("configure").description("save local AI provider settings").option("--provider <provider>", "provider id").option("--model <model>", "default model").option("--host <url>", "local Ollama endpoint").option("--json", "print JSON").action(aiConfigureCommand);
 
   program
     .command("auth")

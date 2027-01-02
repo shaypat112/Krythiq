@@ -1,12 +1,12 @@
+import { Suspense } from "react";
 import { BillingClient } from "./BillingClient";
-import { readScanTier } from "@/app/lib/scanner/scan-levels";
 
-export default async function BillingPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ reason?: string; tier?: string }>;
-}) {
-  const query = await searchParams;
-  const tier = readScanTier(query.tier);
-  return <BillingClient insufficientScanTier={query.reason === "insufficient_tokens" ? tier : null} />;
+export default function BillingPage() {
+  return (
+    <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+      <Suspense fallback={<div className="min-h-80" />}>
+        <BillingClient />
+      </Suspense>
+    </main>
+  );
 }

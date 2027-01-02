@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/app/lib/supabase";
 import { buildAuthHeaders } from "@/app/lib/http";
-import { apiPlanCatalog, type ApiPlanId } from "@/app/lib/api-rate-limits";
+import { apiPlanCatalog, isApiPlanId, type ApiPlanId } from "@/app/lib/api-rate-limits";
 import {
   defaultAiSettings,
   type AiUsageLevel,
@@ -161,7 +161,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
               ? data.admin.githubLogin
               : null,
         });
-        setApiPlan(data?.apiPlan === "pro" || data?.apiPlan === "team" ? data.apiPlan : "free");
+        setApiPlan(isApiPlanId(data?.apiPlan) ? data.apiPlan : "free");
         setAiProviderConfigured(Boolean(data?.aiProviderConfigured));
       }
 
