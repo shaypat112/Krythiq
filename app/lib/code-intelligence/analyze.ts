@@ -28,7 +28,7 @@ export function analyzeFileReachability(files: SourceInput[], options: CodeGraph
   if (options.coverageComplete === false) {
     diagnostics.push({
       code: "incomplete-inventory",
-      message: "Repository limits prevented every eligible source file from being loaded.",
+      message: "Repository limits or unavailable content prevented every in-scope source file from being loaded.",
     });
   }
   if (entryPoints.length === 0) {
