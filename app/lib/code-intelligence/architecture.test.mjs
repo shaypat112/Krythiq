@@ -30,6 +30,33 @@ test("does not emit a cycle finding for a simple acyclic import", () => {
   assert.equal(findCycles(analysis.graph).length, 0);
 });
 
+test("reports a closed, deterministic path in a branched cycle group", () => {
+  const analysis = analyzeFileReachability([
+    file("a.ts", "import './b'"),
+    file("b.ts", "import './c'; import './a'"),
+    file("c.ts", "import './d'"),
+    file("d.ts", "import './b'"),
+  ], { explicitEntryPoints: ["a.ts"], includeArchitecture: true });
+  const [cycle] = findCycles(analysis.graph);
+  const path = cycle.representativePath;
+  assert.deepEqual(path, ["a.ts", "b.ts", "a.ts"]);
+  assert.ok(path.slice(0, -1).every((from, index) =>
+    cycle.edges.some((edge) => edge.from === from && edge.to === path[index + 1]),
+  ));
+  assert.ok(analysis.findings.some((finding) => finding.type === "CIRCULAR_DEPENDENCY" && finding.evidence.includes("Representative cycle: a.ts -> b.ts -> a.ts.")));
+
+  const reordered = {
+    ...analysis.graph,
+    outgoing: new Map([...analysis.graph.outgoing].reverse().map(([file, edges]) => [file, [...edges].reverse()])),
+  };
+  assert.deepEqual(findCycles(reordered)[0].representativePath, path);
+});
+
+test("reports a self-import as a closed cycle", () => {
+  const analysis = analyzeFileReachability([file("a.ts", "import './a'")], { explicitEntryPoints: ["a.ts"] });
+  assert.deepEqual(findCycles(analysis.graph)[0].representativePath, ["a.ts", "a.ts"]);
+});
+
 test("flags a UI module that imports server internals", () => {
   const result = analyzeFileReachability([
     file("package.json", JSON.stringify({ main: "./app/page.tsx" })),

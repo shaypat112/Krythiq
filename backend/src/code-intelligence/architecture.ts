@@ -211,18 +211,31 @@ function detectBoundaryViolations(graph: DependencyGraph, boundaries: Architectu
 }
 
 function representativeCycle(members: string[], edges: Array<{ from: string; to: string }>) {
-  if (members.length === 1) return [members[0], members[0]];
   const start = members[0];
-  const path = [start];
-  const seen = new Set([start]);
-  let current = start;
-  while (path.length <= members.length + 1) {
-    const next = edges.find((edge) => edge.from === current && (!seen.has(edge.to) || edge.to === start))?.to;
-    if (!next) break;
-    path.push(next);
-    if (next === start) break;
-    seen.add(next);
-    current = next;
+  const adjacency = new Map<string, string[]>();
+  for (const { from, to } of edges) {
+    const targets = adjacency.get(from) ?? [];
+    targets.push(to);
+    adjacency.set(from, targets);
   }
-  return path;
+  for (const targets of adjacency.values()) targets.sort();
+
+  // A shortest path back to the start gives a real cycle even when the SCC
+  // contains branches and smaller cycles that do not include the start.
+  const queue = [start];
+  const parent = new Map<string, string | null>([[start, null]]);
+  for (let index = 0; index < queue.length; index++) {
+    const current = queue[index];
+    for (const next of adjacency.get(current) ?? []) {
+      if (next === start) {
+        const path: string[] = [];
+        for (let node: string | null = current; node !== null; node = parent.get(node) ?? null) path.push(node);
+        return [...path.reverse(), start];
+      }
+      if (parent.has(next)) continue;
+      parent.set(next, current);
+      queue.push(next);
+    }
+  }
+  return [];
 }
