@@ -7,6 +7,7 @@ const files = [
   "entry-points.ts",
   "extract.ts",
   "graph.ts",
+  "impact.ts",
   "paths.ts",
   "resolution.ts",
   "report.ts",

@@ -1,4 +1,5 @@
 export { analyzeFileReachability } from "./analyze";
+export { findImportImpact } from "./impact";
 export { findingFingerprint, toPersistedCodeGraphReport } from "./report";
 export { detectEngineeringResidue } from "./residue";
 export { detectCloneFamilies } from "./clones";

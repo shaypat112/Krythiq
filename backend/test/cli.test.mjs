@@ -58,6 +58,25 @@ test("scan save and token commands are registered", () => {
   assert.match(tokenHelp.stdout, /show the Token balance/);
 });
 
+test("impact reports local import paths and rejects paths outside the project", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "krythiq-impact-"));
+  await mkdir(path.join(root, "src"));
+  await writeFile(path.join(root, "src", "entry.ts"), "import './feature';\n");
+  await writeFile(path.join(root, "src", "feature.ts"), "import './session';\n");
+  await writeFile(path.join(root, "src", "session.ts"), "export const session = 1;\n");
+  const result = run(["impact", ".", "--file", "src/session.ts", "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.target, "src/session.ts");
+  assert.deepEqual(report.provenance, { analyzer: "krythiq-module-graph", source: "local-working-tree", revision: null });
+  assert.deepEqual(report.paths.map((item) => item.file), ["src/feature.ts", "src/entry.ts"]);
+  assert.equal(report.paths[1].edges[0].line, 1);
+  assert.match(report.caveats[0], /not confirmed runtime/);
+  const outside = run(["impact", ".", "--file", "../outside.ts", "--format", "json"], root);
+  assert.equal(outside.status, 2);
+  assert.equal(outside.stdout, "");
+});
+
 test("offline scans report coverage and keep JSON machine-readable", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "krythiq-offline-"));
   await writeFile(path.join(root, "sample.js"), "eval(userInput);\n");

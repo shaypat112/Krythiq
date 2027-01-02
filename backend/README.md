@@ -84,6 +84,23 @@ Use `--no-browser` on remote or headless machines. Keep the terminal running unt
 
 **Server rollout:** apply `supabase/migrations/20261017020000_cli_session_lifecycle.sql` before deploying the updated CLI API. It adds atomic device exchange, short-lived access credentials, renewal and revocation RPCs, and shared usage totals. Browser clients cannot modify credential hashes or undo revocation. See `tests/database/README.md` for the isolated migration regression test.
 
+## `krythiq impact [path] --file <file>`
+
+```bash
+krythiq impact . --file src/auth/session.ts
+krythiq impact . --file src/auth/session.ts --format json
+```
+
+Runs locally without network access or AI and reports up to 500 importers within
+five edges of the selected JavaScript or TypeScript file. Each path contains
+the importing file, line, dependency kind, and resolved target; type-only and
+literal dynamic imports are included. JSON includes graph
+diagnostics and inventory limitations. The paths represent static imports, not
+verified calls, tests, runtime execution, or guaranteed behavioral impact.
+Dynamic loading, external consumers, unsupported conventions, and files skipped
+by the inventory can make results incomplete. A missing or excluded target exits
+with code 2; an empty importer list is not proof that a file is unused.
+
 ## `krythiq doctor [path]`
 
 ```bash
