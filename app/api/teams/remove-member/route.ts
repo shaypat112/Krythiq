@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const { memberId } = await request.json();
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
 
     if (!memberId) {
       return NextResponse.json({ error: "Missing memberId." }, { status: 400 });

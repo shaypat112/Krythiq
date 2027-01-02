@@ -9,6 +9,7 @@ import { Geist } from "next/font/google";
 import { cn } from "./lib/utils";
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next"
+import { SpeedInsights } from "@vercel/speed-insights/next"
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -68,6 +69,7 @@ export default function RootLayout({
             <TeamProvider>
               <AppShell>{children}</AppShell>
               {process.env.NODE_ENV === "production" && <Analytics />}
+              {process.env.NODE_ENV === "production" && <SpeedInsights />}
             </TeamProvider>
             <Toaster position="bottom-right" richColors closeButton />
           </TooltipProvider>

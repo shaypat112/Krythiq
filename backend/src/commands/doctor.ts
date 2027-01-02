@@ -21,14 +21,14 @@ export async function doctorCommand(directory: string = ".", options: { format: 
   const root = path.resolve(directory);
   const checks: Check[] = [];
   const [major, minor] = process.versions.node.split(".").map(Number);
-  const nodeOk = major > 22 || (major === 22 && minor >= 13);
-  checks.push({ name: "Node.js", status: nodeOk ? "pass" : "fail", detail: nodeOk ? process.version : "Node.js 22.13 or newer is required." });
+  const nodeOk = major > 22 || (major === 22 && minor >= 20);
+  checks.push({ name: "Node.js", status: nodeOk ? "pass" : "fail", detail: nodeOk ? process.version : "Node.js 22.20 or newer is required." });
   const stat = await fs.stat(root).catch(() => null);
   checks.push({ name: "Project directory", status: stat?.isDirectory() ? "pass" : "fail", detail: stat?.isDirectory() ? root : "Choose an existing project directory." });
   if (stat?.isDirectory()) {
     const [semgrep, npm, git, loaded] = await Promise.all([installed("semgrep"), installed("npm"), installed("git"), loadConfig(root)]);
     checks.push({ name: "Configuration", status: loaded.warnings.length ? "fail" : loaded.source ? "pass" : "warn", detail: loaded.warnings.length ? "Configuration could not be loaded cleanly. Run a scan locally to inspect the config warning." : loaded.source ? path.relative(root, loaded.source) : "No configuration found. Run krythiq init in this directory." });
-    checks.push({ name: "Semgrep", status: semgrep ? "pass" : "warn", detail: semgrep ? "Available for code scanning." : "Install Semgrep or configure custom rules for code scanning." });
+    checks.push({ name: "Semgrep", status: semgrep ? "pass" : "warn", detail: semgrep ? "Available for code scanning." : "Install Semgrep for extra coverage. Built-in Krythiq rules still run without Semgrep." });
     const lockfile = await fs.access(path.join(root, "package-lock.json")).then(() => true, () => false);
     checks.push({ name: "npm audit", status: lockfile && !npm ? "warn" : "pass", detail: !lockfile ? "No package-lock.json; npm audit is not applicable." : npm ? "npm and package-lock.json available; audit requires registry access." : "Install npm to check lockfile vulnerabilities." });
     checks.push({ name: "Git", status: git ? "pass" : "warn", detail: git ? "Available." : "Git is not available on PATH." });

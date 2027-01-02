@@ -1,4 +1,4 @@
-export type ApiPlanId = "free" | "pro" | "team";
+export type ApiPlanId = "free" | "pro" | "team" | "max";
 
 export type ApiLimitSettings = {
   apiRequestsPerMinute: number;
@@ -22,20 +22,36 @@ export const apiPlanCatalog: Record<ApiPlanId, {
   pro: {
     name: "Pro",
     audience: "Developers shipping production applications",
-    pricePosition: "Paid individual plan",
+    pricePosition: "$20/month or $192/year",
     included: "Higher limits, integrations, and longer history",
     limits: { apiRequestsPerMinute: 300, expensiveRequestsPerMinute: 20 },
   },
   team: {
     name: "Plus",
     audience: "Engineering teams sharing repositories and policy",
-    pricePosition: "Per-team subscription",
-    included: "Fair-use unlimited Tokens, unlimited teams, and highest standard limits",
+    pricePosition: "$100/month or $960/year",
+    included: "Fair-use unlimited Tokens, unlimited teams, and higher shared limits",
     limits: { apiRequestsPerMinute: 1200, expensiveRequestsPerMinute: 60 },
+  },
+  max: {
+    name: "Max",
+    audience: "Organizations that need the highest scan and API capacity",
+    pricePosition: "$250/month or $2,400/year",
+    included: "Fair-use unlimited Tokens, unlimited teams, and the highest standard limits",
+    limits: { apiRequestsPerMinute: 2400, expensiveRequestsPerMinute: 120 },
   },
 };
 
+export function isApiPlanId(value: unknown): value is ApiPlanId {
+  return value === "free" || value === "pro" || value === "team" || value === "max";
+}
+
 export function planFromPriceId(priceId: string | null | undefined): ApiPlanId {
+  if (
+    priceId &&
+    (priceId === process.env.STRIPE_PRICE_MAX ||
+      priceId === process.env.STRIPE_PRICE_MAX_YEARLY)
+  ) return "max";
   if (
     priceId &&
     (priceId === process.env.STRIPE_PRICE_TEAM ||

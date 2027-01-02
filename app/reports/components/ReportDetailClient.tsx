@@ -56,6 +56,12 @@ type ScanRow = {
   findings?: {
     ai_summary?: string;
     list?: ScanFinding[] | null;
+    coverage?: {
+      completeness?: "complete" | "partial" | "failed";
+      depth?: string;
+      reasons?: string[];
+      counts?: { read?: number; eligible?: number; skippedByLimits?: number; failedReads?: number };
+    } | null;
     systemDesign?: {
       summary: string;
       disclaimer: string;
@@ -240,6 +246,16 @@ export function ReportDetailClient({ repo }: { repo: string }) {
           </div>
         </div>
       </section>
+
+      {latest.findings?.coverage && latest.findings.coverage.completeness !== "complete" ? (
+        <div role="status" className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+          <p className="font-medium">This stored scan is incomplete. Unexamined files were not treated as passing.</p>
+          <p className="mt-1 text-xs text-amber-100/80">
+            Read {latest.findings.coverage.counts?.read ?? 0} of {latest.findings.coverage.counts?.eligible ?? 0} eligible files.
+          </p>
+          {latest.findings.coverage.reasons?.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">{latest.findings.coverage.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null}
+        </div>
+      ) : null}
 
       <section className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
         <Card className="overflow-hidden border-violet-500/25 bg-card">

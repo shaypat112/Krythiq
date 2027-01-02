@@ -18,6 +18,7 @@ export async function requireVerifiedRequestAuth(request: Request) {
       Authorization: `Bearer ${accessToken}`,
     },
     cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new RequestAuthError("Unauthorized");
 

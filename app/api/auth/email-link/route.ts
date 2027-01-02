@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { isStrongPassword, isValidEmail, normalizeEmail } from "@/app/lib/auth-validation";
 import { isEmailConfigured, sendAuthLinkEmail } from "@/app/lib/server/email";
 import { logServerError } from "@/app/lib/server/logger";
+import { publicAppOrigin } from "@/app/lib/public-origin";
 
 export const runtime = "nodejs";
 
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
     if (!url || !serviceRoleKey || !isEmailConfigured()) {
       return NextResponse.json({ error: "Email authentication is temporarily unavailable." }, { status: 503 });
     }
-    const origin = process.env.NEXT_PUBLIC_SITE_URL?.trim() || new URL(request.url).origin;
+    const origin = publicAppOrigin(request);
     const redirectUrl = new URL("/auth/callback", origin);
     redirectUrl.searchParams.set("next", nextPath);
     if (kind === "signup" && referralCode) redirectUrl.searchParams.set("ref", referralCode);

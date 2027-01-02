@@ -13,6 +13,7 @@ export const planEntitlements: Record<ApiPlanId, {
   free: { label: "Free", maxOwnedTeams: 2, weeklyTokens: 0, unlimitedTokens: false, expensiveActionsPerMinute: 5 },
   pro: { label: "Pro", maxOwnedTeams: null, weeklyTokens: 2_000, unlimitedTokens: false, expensiveActionsPerMinute: 20 },
   team: { label: "Plus", maxOwnedTeams: null, weeklyTokens: 0, unlimitedTokens: true, expensiveActionsPerMinute: 60 },
+  max: { label: "Max", maxOwnedTeams: null, weeklyTokens: 0, unlimitedTokens: true, expensiveActionsPerMinute: 120 },
 };
 
 export async function getUserPlan(userId: string): Promise<ApiPlanId> {

@@ -51,7 +51,7 @@ function AcceptInvitation() {
   }, [searchParams, supabase]);
 
   return (
-    <div className="grid min-h-[60vh] place-items-center">
+    <div className="grid min-h-[60vh] place-items-center overflow-x-hidden px-1 py-4">
       <Card className="w-full max-w-md text-center">
         <CardHeader>
           <span className={`mx-auto grid h-12 w-12 place-items-center rounded-2xl ${status === "error" ? "bg-destructive/10 text-destructive" : "bg-emerald-500/10 text-emerald-500"}`}>
@@ -61,7 +61,7 @@ function AcceptInvitation() {
         </CardHeader>
         <CardContent>
           <p className="text-sm leading-6 text-muted-foreground">{message}</p>
-          {status !== "loading" ? <Button className="mt-5" onClick={() => router.replace(status === "success" ? "/settings?section=account" : "/settings?section=teams")}>{status === "success" ? "Open workspace" : "Go to teams"}</Button> : null}
+          {status !== "loading" ? <Button className="mt-5 min-h-11 w-full sm:w-auto" onClick={() => router.replace(status === "success" ? "/settings?section=account" : "/settings?section=teams")}>{status === "success" ? "Open workspace" : "Go to teams"}</Button> : null}
         </CardContent>
       </Card>
     </div>

@@ -6,8 +6,9 @@ CLI 0.3.0 is bundled from `src/index.ts`; importing the package exposes `defineC
 Commander CLI
   ├─ init → project configuration and .gitignore
   ├─ doctor → local configuration and bounded executable probes
-  ├─ scan → file discovery + custom regex rules
+  ├─ scan → file discovery + built-in rule pack + custom regex rules
   │          ├─ optional Semgrep and npm audit (independently disabled)
+  │          ├─ `--no-builtin-rules` skips the bundled web-scanner pack
   │          ├─ optional Mistral summary
   │          ├─ shared renderer → stdout and optional local artifact
   │          └─ optional dashboard save / Supabase publishing
@@ -18,7 +19,7 @@ Commander CLI
   └─ auth → local Anthropic credential storage
 ```
 
-`src/config.ts` loads runtime JavaScript/JSON configuration. `src/commands/scan.ts` owns discovery, rules, external engines, and publishing. `src/lib/scan-report.ts` owns the finding schema, validation, formatting (text/JSON/Markdown/SARIF), and CI threshold comparison. `src/utils/report-file.ts` writes color-free, owner-only report files through a temporary file in the destination directory; exclusive linking preserves existing destinations unless replacement is explicit. Artifacts are complete before CI returns failure.
+`src/config.ts` loads runtime JavaScript/JSON configuration. `src/commands/scan.ts` owns discovery, the built-in rule pack, custom rules, external engines, and publishing. `src/rules/security-rules.json` is a synced copy of `app/lib/scanner/rules/security-rules.json`; `npm run sync:builtin-rules` refreshes it, and unit tests fail if the two files drift. `src/lib/scan-report.ts` owns the finding schema, validation, formatting (text/JSON/Markdown/SARIF), and CI threshold comparison. `src/utils/report-file.ts` writes color-free, owner-only report files through a temporary file in the destination directory; exclusive linking preserves existing destinations unless replacement is explicit. Artifacts are complete before CI returns failure.
 
 `doctor` and `report` skip the background package update check. `report` reads only a regular JSON file up to 20 MiB. It never scans, uploads, or runs a provider. Its display filter cannot hide evidence from CI. `doctor` checks local prerequisites and environment-key presence without printing secrets or contacting the dashboard. Both configuration loading and executables on PATH are trusted local code.
 

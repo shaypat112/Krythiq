@@ -45,6 +45,7 @@
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
+    "sync:builtin-rules": "node scripts/sync-builtin-rules.mjs",
     "prepublishOnly": "npm run typecheck && npm run lint && npm test",
     "prepare": "npm run build"
   },
@@ -53,10 +54,11 @@
     "chalk": "^6.0.1",
     "commander": "^15.1.0",
     "conf": "^15.1.0",
-    "glob": "^14.0.9",
+    "glob": "^15.0.21",
     "inquirer": "^14.3.2",
     "ora": "^9.4.1",
     "strip-ansi": "^7.2.0",
+    "typescript": "^5.9.3",
     "update-notifier": "^7.3.1"
   },
   "devDependencies": {
@@ -70,7 +72,7 @@
     "typescript-eslint": "^8.77.0"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.20.0"
   },
   "publishConfig": {
     "access": "public"

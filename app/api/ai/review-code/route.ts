@@ -14,7 +14,7 @@ export const runtime = "nodejs";
  */
 export async function POST(request: Request) {
   try {
-    requireRequestAuth(request);
+    await requireRequestAuth(request);
     return NextResponse.json(
       {
         error: "Code review is not implemented",

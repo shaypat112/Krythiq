@@ -3,7 +3,6 @@ import {
   extractSelectedTeamId,
   RequestAuthError,
   getSupabaseEnv,
-  requireRequestAuth,
   supabaseFetch,
 } from "@/app/lib/server/supabaseRest";
 import { deliverWebhooks } from "@/app/lib/server/webhooks";
@@ -14,29 +13,33 @@ import { aiScanner } from "@/app/services/aiScanner";
 import { runPaidAiAction } from "@/app/lib/server/tokenLedger";
 import { readScanTier, scanTierCatalog } from "@/app/lib/tokens";
 import { resolveScanGitHubToken } from "@/app/lib/server/githubConnection";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
+import { normalizeGitHubRepository } from "@/app/lib/github-repository";
 
 export const runtime = "nodejs";
 
 type ErrorWithStatus = Error & { status?: number };
 async function executeScan(request: Request) {
   const body = await request.json();
-  const repoFullName = body?.repo as string | undefined;
-  const { accessToken, userId } = requireRequestAuth(request);
+  const repoInput = typeof body?.repo === "string" ? body.repo : "";
+  const normalizedRepo = normalizeGitHubRepository(repoInput);
+  const repoFullName = normalizedRepo?.replace("https://github.com/", "") ?? "";
+  const { accessToken, userId } = await requireVerifiedRequestAuth(request);
   const providerToken = await resolveScanGitHubToken(userId);
   const repoForFailure = repoFullName;
   const authForFailure = { accessToken, userId };
   const selectedTeamId = extractSelectedTeamId(request);
 
   if (!repoFullName) {
-    return NextResponse.json({ error: "Missing repo" }, { status: 400 });
+    return NextResponse.json({ error: "Enter a valid GitHub repository." }, { status: 400 });
   }
 
   const mistralKey = process.env.MISTRAL_API_KEY;
 
   if (!mistralKey) {
     return NextResponse.json(
-      { error: "MISTRAL_API_KEY is missing" },
-      { status: 500 },
+      { error: "AI scanning is temporarily unavailable." },
+      { status: 503 },
     );
   }
 
@@ -108,8 +111,7 @@ async function executeScan(request: Request) {
     });
 
     if (!insertRes.ok) {
-      const text = await insertRes.text();
-      return NextResponse.json({ error: text }, { status: 500 });
+      return NextResponse.json({ error: "Unable to store scan results." }, { status: 500 });
     }
 
     const inserted = await insertRes.json();
@@ -125,11 +127,7 @@ async function executeScan(request: Request) {
     );
 
     if (!updateRepoRes.ok) {
-      const text = await updateRepoRes.text();
-      return NextResponse.json(
-        { error: `Failed to update repo: ${text}` },
-        { status: 500 },
-      );
+      return NextResponse.json({ error: "Failed to update repository scan time." }, { status: 500 });
     }
 
     await logActivity(supabaseEnv, accessToken, {
@@ -189,7 +187,7 @@ async function executeScan(request: Request) {
     });
   } catch (err: unknown) {
     if (err instanceof RequestAuthError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: err.status === 403 ? err.message : "Unauthorized" }, { status: err.status });
     }
     const error = err as ErrorWithStatus;
     const status = Number(error?.status ?? 0);
@@ -221,7 +219,7 @@ async function executeScan(request: Request) {
         { status: 403 },
       );
     }
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Repository scan failed." }, { status: 500 });
   }
 }
 

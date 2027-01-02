@@ -136,7 +136,25 @@ export function NotificationsSection() {
       <Card className="overflow-hidden">
         <CardHeader><CardTitle className="flex items-center gap-2"><BellRing className="h-5 w-5" /> Event routing</CardTitle></CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          <div className="space-y-3 p-4 md:hidden">
+            {events.map((event) => (
+              <div key={event.id} className="rounded-xl border border-border p-3">
+                <p className="text-sm font-medium">{event.label}</p>
+                <div className="mt-3 space-y-2">
+                  {channels.map((channel) => {
+                    const enabled = Boolean(preferences.get(`${event.id}:${channel.id}`));
+                    return (
+                      <div key={channel.id} className="flex min-h-11 items-center justify-between gap-3">
+                        <span className="text-sm text-muted-foreground">{channel.label}</span>
+                        <button type="button" role="switch" aria-checked={enabled} aria-label={`${event.label} via ${channel.label}`} disabled={!channel.available} onClick={() => toggle(event.id, channel)} className={`relative h-6 w-11 rounded-full transition ${enabled ? "bg-emerald-500" : "bg-muted"} disabled:cursor-not-allowed disabled:opacity-35`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[760px] text-sm">
               <thead><tr className="border-y border-border bg-muted"><th className="px-4 py-3 text-left font-medium">Event</th>{channels.map((channel) => <th key={channel.id} className="px-3 py-3 text-center font-medium"><span>{channel.label}</span>{!channel.available ? <span className="mt-1 block text-[10px] font-normal text-muted-foreground">Not configured</span> : null}</th>)}</tr></thead>
               <tbody>{events.map((event) => <tr key={event.id} className="border-b border-border last:border-b-0"><th className="px-4 py-3 text-left font-normal">{event.label}</th>{channels.map((channel) => { const enabled = Boolean(preferences.get(`${event.id}:${channel.id}`)); return <td key={channel.id} className="px-3 py-3 text-center"><button type="button" role="switch" aria-checked={enabled} aria-label={`${event.label} via ${channel.label}`} disabled={!channel.available} onClick={() => toggle(event.id, channel)} className={`relative h-6 w-11 rounded-full transition ${enabled ? "bg-emerald-500" : "bg-muted"} disabled:cursor-not-allowed disabled:opacity-35`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} /></button></td>; })}</tr>)}</tbody>

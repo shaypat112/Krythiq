@@ -151,11 +151,11 @@ export function TokensSection() {
       <Card className="h-full lg:col-span-2"><CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-4"><div className="rounded-full bg-amber-500/10 p-3 text-amber-500"><Coins /></div><div><p className="text-sm text-muted-foreground">Available balance</p><p className="text-2xl font-semibold">{formatTokens(account.balance)}</p></div></div><Button asChild><Link href="/buy-tokens"><Plus />Buy Tokens</Link></Button></CardContent></Card>
       <Card className="h-full">
         <CardHeader>
-          <CardTitle>Request test Tokens</CardTitle>
+          <CardTitle>Request Tokens</CardTitle>
           <p className="text-sm text-muted-foreground">
             {requests?.adminLogin
-              ? `Ask @${requests.adminLogin} for up to 500 Tokens while billing is in test mode.`
-              : "Request up to 500 test Tokens. Reviews require TOKEN_ADMIN_GITHUB_LOGIN to be configured on the server."}
+              ? `Ask @${requests.adminLogin} for up to 500 Tokens if you need a manual top-up.`
+              : "Request up to 500 Tokens. Reviews require TOKEN_ADMIN_GITHUB_LOGIN to be configured on the server."}
           </p>
         </CardHeader>
         <CardContent className="space-y-5">

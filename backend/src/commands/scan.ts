@@ -7,11 +7,17 @@ import ora from "ora";
 import { glob } from "glob";
 
 import { summarizeFindings as mistralSummarizeFindings } from "../lib/mistral";
+import { completeWithProvider, labelAiText } from "../ai/complete.js";
+import { resolveRequestedProvider } from "../ai/registry.js";
+import { loadAiSettings } from "../ai/settings.js";
+import { builtinRulePack, redactBuiltinSnippet } from "../lib/builtin-rules.js";
 import { renderReport, exceedsThreshold, SEVERITY_SCORE, type Finding, type Severity, type ReportFormat } from "../lib/scan-report.js";
 import { writeReport } from "../utils/report-file.js";
 import { loadConfig } from "../config.js";
 import { readRegularFile } from "../utils/read-file.js";
 import { publishDashboardScan } from "../utils/dashboard.js";
+import { depthCapabilities, readScanDepth, runFindingPipeline } from "../scan-core/index.js";
+import { analyzeFileReachability, analyzeFrontend } from "../code-intelligence/index.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -19,6 +25,8 @@ interface ScanOptions {
   ci: boolean;
   ai?: boolean;
   aiModel?: string;
+  provider?: string;
+  model?: string;
   failOn: Severity;
   format: ReportFormat;
   ignore: string[];
@@ -29,6 +37,9 @@ interface ScanOptions {
   overwrite?: boolean;
   semgrep?: boolean;
   audit?: boolean;
+  builtinRules?: boolean;
+  depth?: string;
+  offline?: boolean;
 }
 
 interface PatternCheck {
@@ -97,39 +108,159 @@ export async function scanCommand(
     ...(options.ignore ?? [])
   ];
 
+  const offline = options.offline === true;
+  const scanDepth = readScanDepth(options.depth) ?? "standard";
+  const savedAi = loadAiSettings();
+  const requestedProvider = resolveRequestedProvider(options.provider) ?? (options.ai ? savedAi.provider : undefined);
+  const localProvider = requestedProvider && requestedProvider !== "hosted" && requestedProvider !== "none" ? requestedProvider : undefined;
   const aiEnabled =
-    options.ai ||
-    scanConfig.ai ||
-    process.env.KRYTHIQ_SCAN_AI === "true";
+    options.ai !== false &&
+    requestedProvider !== "none" &&
+    ((!offline && (options.ai || scanConfig.ai || process.env.KRYTHIQ_SCAN_AI === "true")) ||
+      (Boolean(options.ai) && localProvider === "ollama"));
   const aiModel =
+    options.model ||
     options.aiModel ||
+    savedAi.model ||
     scanConfig.aiModel ||
     process.env.KRYTHIQ_SCAN_AI_MODEL ||
     "mistral-large-latest";
 
   const publishEnabled =
+    !offline && (
     options.publish ||
     scanConfig.publish ||
-    process.env.KRYTHIQ_PUBLISH === "true";
+    process.env.KRYTHIQ_PUBLISH === "true");
 
   const files = await discoverFiles(resolved, ignore);
 
-  const rulesFindings = await scanFiles(resolved, files, {
+  const rulesScan = await scanFiles(resolved, files, {
     ...options,
     aiModel,
     extraPatterns: rules.patterns,
+    applyBuiltinRules: options.builtinRules !== false,
   });
-  const engineResult = await runSecurityEngines(resolved, options, ignore);
+  const rulesFindings = rulesScan.findings;
+  const engineResult = await runSecurityEngines(resolved, { ...options, semgrep: offline ? false : options.semgrep, audit: offline ? false : options.audit }, ignore);
   for (const warning of engineResult.warnings) console.error(chalk.yellow(warning));
-  const findings = [...rulesFindings, ...engineResult.findings];
+  const capabilities = depthCapabilities(scanDepth);
+  const intelligence = capabilities.moduleGraph
+    ? analyzeFileReachability(await loadIntelligenceSources(resolved, rulesScan.sources), {
+        coverageComplete: rulesScan.skipped === 0,
+        cloneDepth: capabilities.cloneFamilies ? "deep" : "standard",
+        includeArchitecture: capabilities.architecture || scanDepth !== "quick",
+        includeComplexity: capabilities.complexity,
+      })
+    : null;
+  const frontendFindings = capabilities.frontendRules
+    ? analyzeFrontend(await loadIntelligenceSources(resolved, rulesScan.sources)).map((finding) => ({
+        file: path.relative(process.cwd(), path.join(resolved, finding.file)) || finding.file,
+        line: finding.line,
+        severity: finding.severity,
+        score: finding.score,
+        type: finding.type,
+        message: finding.message,
+        suggestion: finding.suggestion,
+        snippet: finding.evidence[0],
+        source: "code-graph" as const,
+      }))
+    : [];
+  const intelligenceFindings = (intelligence?.findings ?? []).map((finding) => ({
+    file: path.relative(process.cwd(), path.join(resolved, finding.file)) || finding.file,
+    line: finding.line,
+    severity: finding.severity,
+    score: finding.score,
+    type: finding.type,
+    message: finding.message,
+    suggestion: finding.suggestion,
+    snippet: finding.evidence?.[0],
+    source: "code-graph" as const,
+  }));
+  const findings = [...rulesFindings, ...engineResult.findings, ...intelligenceFindings, ...frontendFindings];
 
-  const deduped = dedupe(findings);
-  const aiSummary =
-    aiEnabled && deduped.length > 0
-      ? await mistralSummarizeFindings(deduped, aiModel)
-      : null;
+  const customRulesLoaded = (rules.patterns?.length ?? 0) > 0;
+  const analyzersRun = [
+    ...(options.builtinRules === false ? [] : ["security-rules"]),
+    ...(customRulesLoaded ? ["custom-rules"] : []),
+    ...(engineResult.semgrepRan ? ["semgrep"] : []),
+    ...(engineResult.auditRan ? ["npm-audit"] : []),
+    ...(intelligence ? ["module-graph", "unused-candidates", "structural-duplicates"] : []),
+    ...(intelligence && capabilities.cloneFamilies ? ["clone-families", "near-duplicates"] : []),
+    ...(intelligence && (capabilities.architecture || scanDepth !== "quick") ? ["architecture"] : []),
+    ...(intelligence && capabilities.complexity ? ["complexity"] : []),
+    ...(capabilities.frontendRules ? ["frontend-rules"] : []),
+  ];
+  const analyzersSkipped = [
+    ...(options.builtinRules === false ? [{ analyzerId: "security-rules", reason: "Built-in rules were disabled." }] : []),
+    ...(customRulesLoaded ? [] : [{ analyzerId: "custom-rules", reason: "No custom rules were loaded." }]),
+    ...(engineResult.semgrepRan ? [] : [{ analyzerId: "semgrep", reason: offline ? "Offline mode skipped Semgrep." : options.semgrep === false ? "Semgrep was disabled." : "Semgrep did not complete." }]),
+    ...(engineResult.auditRan ? [] : [{ analyzerId: "npm-audit", reason: offline ? "Offline mode skipped npm audit." : options.audit === false ? "npm audit was disabled." : "npm audit did not complete." }]),
+    ...(intelligence ? [] : [{ analyzerId: "module-graph", reason: "Module graph analysis is reserved for standard and deep scans." }]),
+    ...(capabilities.complexity ? [] : [{ analyzerId: "complexity", reason: "Complexity analysis is reserved for deep scans." }]),
+    ...(capabilities.cloneFamilies ? [] : [{ analyzerId: "clone-families", reason: "Clone-family grouping is reserved for deep scans." }]),
+    ...(capabilities.frontendRules ? [] : [{ analyzerId: "frontend-rules", reason: "Frontend rules are reserved for standard and deep scans." }]),
+  ];
+  const pipeline = runFindingPipeline({
+    files: files.map((file) => ({ path: file, content: "" })),
+    scope: "all",
+    depth: scanDepth,
+    discovered: files.length,
+    eligible: files.length,
+    read: files.length - rulesScan.skipped,
+    parsed: files.length - rulesScan.skipped,
+    failedReads: rulesScan.skipped,
+    analyzersRun,
+    analyzersSkipped,
+    findings: findings.map((finding) => ({ ...finding, line: finding.line })),
+    dependencyCoverage: {
+      status: engineResult.auditRan ? "checked" : offline || options.audit === false ? "offline" : "unavailable",
+      manifestsFound: 0,
+      packagesQueried: 0,
+      detail: engineResult.auditRan ? "npm audit completed." : offline ? "Offline mode skipped npm audit and live advisory lookup." : "npm audit did not complete; dependency results are incomplete.",
+    },
+    advisoryFreshness: {
+      source: engineResult.auditRan ? "npm-audit" : "none",
+      status: engineResult.auditRan ? "fresh" : offline || options.audit === false ? "offline" : "unavailable",
+      checkedAt: engineResult.auditRan ? new Date().toISOString() : null,
+      detail: engineResult.auditRan ? "npm audit completed." : "Advisory lookup did not complete.",
+    },
+  });
+  const originalByKey = new Map(findings.map((finding) => [`${finding.file}:${finding.line}:${finding.type}`, finding]));
+  const deduped = dedupe(pipeline.legacyFindings.map((finding) => {
+    const original = originalByKey.get(`${finding.file}:${finding.line}:${finding.type}`);
+    return {
+      file: finding.file,
+      line: finding.line,
+      severity: finding.severity,
+      score: finding.score,
+      type: finding.type,
+      message: finding.message,
+      snippet: finding.snippet ?? original?.snippet,
+      suggestion: finding.suggestion ?? original?.suggestion,
+      source: original?.source ?? "builtin-rules",
+    };
+  }));
+  let aiSummary: string | null = null;
+  if (aiEnabled && deduped.length > 0) {
+    if (localProvider) {
+      try {
+        const result = await completeWithProvider({
+          provider: localProvider,
+          model: options.model || savedAi.model || (localProvider === "mistral" ? aiModel : undefined),
+          prompt: `Summarize these deterministic scan findings in 2-5 sentences. Do not invent files or vulnerabilities.\n${JSON.stringify(deduped.slice(0, 50).map((finding) => ({ file: finding.file, line: finding.line, severity: finding.severity, type: finding.type, message: finding.message, snippet: finding.snippet ?? null })))}`,
+          maxTokens: 300,
+        });
+        aiSummary = labelAiText(result.provider, result.model, result.text);
+      } catch (error) {
+        console.error(`AI summary unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    } else if (!offline) {
+      const summary = await mistralSummarizeFindings(deduped, aiModel);
+      aiSummary = summary ? labelAiText("mistral", aiModel, summary) : null;
+    }
+  }
 
-  const output = renderReport(deduped, options.format, aiSummary);
+  const output = renderReport(deduped, options.format, aiSummary, pipeline.coverage);
   if (options.output) {
     try {
       await writeReport(options.output, output, options.overwrite);
@@ -142,7 +273,7 @@ export async function scanCommand(
   }
   process.stdout.write(output);
 
-  if (options.save) {
+  if (options.save && !offline) {
     const repo = await inferRepoSlug(resolved);
     const summary = summarizeFindings(deduped);
     try {
@@ -163,13 +294,17 @@ export async function scanCommand(
 async function discoverFiles(root: string, ignore: string[]) {
   const spinner = ora("Discovering files").start();
 
-  const files = await glob("**/*.{ts,tsx,js,jsx,py,go,rs,java,cs,php}", {
+  const globOptions = {
     cwd: root,
     ignore,
     absolute: true,
     nodir: true,
     follow: false
-  });
+  };
+  const files = [...new Set([
+    ...await glob("**/*.{ts,tsx,js,jsx,py,go,rs,java,cs,php}", globOptions),
+    ...await glob("**/*.{yml,yaml}", { ...globOptions, dot: true }),
+  ])];
 
   spinner.succeed(`Found ${chalk.cyan(files.length)} files`);
 
@@ -179,12 +314,14 @@ async function discoverFiles(root: string, ignore: string[]) {
 async function scanFiles(
   root: string,
   files: string[],
-  options: ScanOptions & { extraPatterns?: PatternCheck[] }
+  options: ScanOptions & { extraPatterns?: PatternCheck[]; applyBuiltinRules?: boolean }
 ) {
   const spinner = ora("Scanning").start();
 
   const findings: Finding[] = [];
+  const sources: Array<{ path: string; content: string }> = [];
   const checks = options.extraPatterns ?? [];
+  const builtinRules = options.applyBuiltinRules === false ? [] : builtinRulePack.rules;
 
   let index = 0;
   let skipped = 0;
@@ -209,7 +346,37 @@ async function scanFiles(
       continue;
     }
 
+    sources.push({ path: path.relative(root, file).split(path.sep).join("/"), content });
     const lines = content.split("\n");
+    const relativeFile = path.relative(process.cwd(), file);
+    const fileFindingsStart = findings.length;
+    const secretLines = new Set<number>();
+
+    for (const rule of builtinRules) {
+      const matches = content.matchAll(rule.pattern);
+
+      for (const match of matches) {
+        const line = content.slice(0, match.index ?? 0).split("\n").length;
+        const sourceLine = lines[line - 1]?.trim() ?? "";
+        if (rule.validator && !rule.validator(match, sourceLine)) continue;
+        if (rule.category === "secrets") {
+          const spanned = Math.max(1, match[0].split("\n").length);
+          for (let offset = 0; offset < spanned; offset++) secretLines.add(line + offset);
+        }
+
+        findings.push({
+          file: relativeFile,
+          line,
+          severity: rule.severity,
+          score: rule.score,
+          type: rule.id,
+          message: rule.message,
+          snippet: redactBuiltinSnippet(rule.category, sourceLine),
+          suggestion: rule.suggestion,
+          source: "builtin-rules",
+        });
+      }
+    }
 
     for (const check of checks) {
       const matches = content.matchAll(check.pattern);
@@ -218,7 +385,7 @@ async function scanFiles(
         const line = content.slice(0, match.index).split("\n").length;
 
         findings.push({
-          file: path.relative(process.cwd(), file),
+          file: relativeFile,
           line,
           severity: check.severity,
           score: SEVERITY_SCORE[check.severity],
@@ -231,65 +398,86 @@ async function scanFiles(
       }
     }
 
+    for (let findingIndex = fileFindingsStart; findingIndex < findings.length; findingIndex++) {
+      if (secretLines.has(findings[findingIndex].line) && findings[findingIndex].snippet) {
+        findings[findingIndex].snippet = "[redacted]";
+      }
+    }
+
   }
 
   spinner.succeed(`Scanned ${files.length - skipped} files`);
   if (skipped) console.error(`Local rules skipped ${skipped} unreadable, linked, or oversized file(s).`);
 
-  return findings;
+  return { findings, skipped, sources };
 }
 
-async function runSecurityEngines(root: string, options: ScanOptions, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[] }> {
-  const [semgrep, npmAudit] = await Promise.all([options.semgrep === false ? { findings: [], warnings: [] } : runSemgrep(root, ignore), options.audit === false ? { findings: [], warnings: [] } : runNpmAudit(root)]);
-  return { findings: [...semgrep.findings, ...npmAudit.findings], warnings: [...semgrep.warnings, ...npmAudit.warnings] };
+async function loadIntelligenceSources(root: string, sources: Array<{ path: string; content: string }>) {
+  const extras = ["package.json", "tsconfig.json", "jsconfig.json"];
+  const loaded = [...sources];
+  for (const name of extras) {
+    if (loaded.some((file) => file.path === name)) continue;
+    try {
+      const content = (await readRegularFile(path.join(root, name), 1024 * 1024, true)).toString("utf8");
+      loaded.push({ path: name, content });
+    } catch {
+      // Manifests are optional. Graph analysis still runs on the source files that were read.
+    }
+  }
+  return loaded;
 }
 
-async function runSemgrep(root: string, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[] }> {
+async function runSecurityEngines(root: string, options: ScanOptions, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[]; semgrepRan: boolean; auditRan: boolean }> {
+  const [semgrep, npmAudit] = await Promise.all([options.semgrep === false ? { findings: [], warnings: [], ran: false } : runSemgrep(root, ignore), options.audit === false ? { findings: [], warnings: [], ran: false } : runNpmAudit(root)]);
+  return { findings: [...semgrep.findings, ...npmAudit.findings], warnings: [...semgrep.warnings, ...npmAudit.warnings], semgrepRan: semgrep.ran, auditRan: npmAudit.ran };
+}
+
+async function runSemgrep(root: string, ignore: string[]): Promise<{ findings: Finding[]; warnings: string[]; ran: boolean }> {
   try {
     const { stdout } = await execFileAsync("semgrep", ["scan", "--config", "auto", "--json", "--quiet", "--metrics", "off", ...ignore.map(pattern => `--exclude=${pattern}`), "."], { cwd: root, maxBuffer: 20 * 1024 * 1024, timeout: 120_000 });
     return parseSemgrep(stdout, root);
   } catch (error) {
     const output = typeof error === "object" && error && "stdout" in error ? String((error as { stdout?: unknown }).stdout ?? "") : "";
     if (output) return parseSemgrep(output, root);
-    return { findings: [], warnings: ["Semgrep is unavailable; install Semgrep or provide .krythiq/rules.json for code-rule scanning."] };
+    return { findings: [], warnings: ["Semgrep is unavailable; built-in Krythiq rules still ran. Install Semgrep for extra coverage."], ran: false };
   }
 }
 
-function parseSemgrep(output: string, root: string): { findings: Finding[]; warnings: string[] } {
+function parseSemgrep(output: string, root: string): { findings: Finding[]; warnings: string[]; ran: boolean } {
   try {
     const payload = JSON.parse(output) as { errors?: unknown[]; results?: Array<{ check_id?: string; path?: string; start?: { line?: number }; extra?: { severity?: string; message?: string; lines?: string; metadata?: { confidence?: string; remediation?: string } } }> };
-    if (!Array.isArray(payload.results)) return { findings: [], warnings: ["Semgrep did not return scan results; code checks were incomplete."] };
+    if (!Array.isArray(payload.results)) return { findings: [], warnings: ["Semgrep did not return scan results; code checks were incomplete."], ran: false };
     const findings = payload.results.map((result): Finding => {
       const severity = normalizeSeverity(result.extra?.severity);
       return { file: path.relative(process.cwd(), path.resolve(root, result.path ?? ".")), line: result.start?.line ?? 1, severity, score: SEVERITY_SCORE[severity], type: result.check_id ?? "SEMGREP", message: result.extra?.message ?? "Semgrep finding", snippet: result.extra?.lines?.trim(), suggestion: result.extra?.metadata?.remediation, source: "semgrep" };
     });
-    return { findings, warnings: payload.errors?.length ? ["Semgrep reported scan errors; some code checks may be incomplete."] : [] };
-  } catch { return { findings: [], warnings: ["Semgrep returned unreadable output; no Semgrep findings were accepted."] }; }
+    return { findings, warnings: payload.errors?.length ? ["Semgrep reported scan errors; some code checks may be incomplete."] : [], ran: true };
+  } catch { return { findings: [], warnings: ["Semgrep returned unreadable output; no Semgrep findings were accepted."], ran: false }; }
 }
 
-async function runNpmAudit(root: string): Promise<{ findings: Finding[]; warnings: string[] }> {
-  if (!(await exists(path.join(root, "package-lock.json")))) return { findings: [], warnings: [] };
+async function runNpmAudit(root: string): Promise<{ findings: Finding[]; warnings: string[]; ran: boolean }> {
+  if (!(await exists(path.join(root, "package-lock.json")))) return { findings: [], warnings: [], ran: false };
   try {
     const { stdout } = await execFileAsync("npm", ["audit", "--json", "--omit=dev"], { cwd: root, maxBuffer: 20 * 1024 * 1024, timeout: 120_000 });
     return parseNpmAudit(stdout);
   } catch (error) {
     const output = typeof error === "object" && error && "stdout" in error ? String((error as { stdout?: unknown }).stdout ?? "") : "";
     if (output) return parseNpmAudit(output);
-    return { findings: [], warnings: ["npm audit could not run; dependency vulnerability checks were skipped."] };
+    return { findings: [], warnings: ["npm audit could not run; dependency vulnerability checks were skipped."], ran: false };
   }
 }
 
-function parseNpmAudit(output: string): { findings: Finding[]; warnings: string[] } {
+function parseNpmAudit(output: string): { findings: Finding[]; warnings: string[]; ran: boolean } {
   try {
     const payload = JSON.parse(output) as { error?: unknown; vulnerabilities?: Record<string, { severity?: string; via?: Array<{ title?: string; url?: string }> }> };
-    if (payload.error || !payload.vulnerabilities) return { findings: [], warnings: ["npm audit did not return vulnerability results; dependency checks were incomplete."] };
+    if (payload.error || !payload.vulnerabilities) return { findings: [], warnings: ["npm audit did not return vulnerability results; dependency checks were incomplete."], ran: false };
     const findings = Object.entries(payload.vulnerabilities).map(([name, vulnerability]): Finding => {
       const severity = normalizeSeverity(vulnerability.severity);
       const advisory = vulnerability.via?.find((item) => typeof item === "object");
       return { file: "package-lock.json", line: 1, severity, score: SEVERITY_SCORE[severity], type: `NPM_AUDIT_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`, message: advisory?.title ?? `npm audit reported a vulnerability in ${name}`, suggestion: advisory?.url, source: "npm-audit" };
     });
-    return { findings, warnings: [] };
-  } catch { return { findings: [], warnings: ["npm audit returned unreadable output; no dependency findings were accepted."] }; }
+    return { findings, warnings: [], ran: true };
+  } catch { return { findings: [], warnings: ["npm audit returned unreadable output; no dependency findings were accepted."], ran: false }; }
 }
 
 function normalizeSeverity(value?: string): Severity {
