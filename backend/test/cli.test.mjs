@@ -58,6 +58,17 @@ test("scan save and token commands are registered", () => {
   assert.match(tokenHelp.stdout, /show the Token balance/);
 });
 
+test("discover requires explicit consent and honors offline mode", () => {
+  const withoutConsent = run(["discover", "public query", "--format", "json"]);
+  assert.equal(withoutConsent.status, 2);
+  assert.equal(withoutConsent.stdout, "");
+  assert.match(withoutConsent.stderr, /pass --yes/);
+  const offline = run(["discover", "public query", "--offline", "--yes", "--format", "json"]);
+  assert.equal(offline.status, 2);
+  assert.equal(offline.stdout, "");
+  assert.match(offline.stderr, /external Firecrawl request/);
+});
+
 test("offline scans report coverage and keep JSON machine-readable", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "krythiq-offline-"));
   await writeFile(path.join(root, "sample.js"), "eval(userInput);\n");
