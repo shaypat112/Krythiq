@@ -72,6 +72,19 @@ test.describe("mobile workspace and cloud terminal", () => {
       return route.fulfill({ json: payloads[pathname] ?? {} });
     });
     await page.goto("/scan");
+    const primaryNav = page.getByRole("navigation", {
+      name: "Mobile navigation",
+    });
+    for (const label of ["Scan", "Reports", "Docs", "Settings"]) {
+      const link = primaryNav.getByRole("link", { name: label });
+      await expect(link).toBeVisible();
+      expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(
+        44,
+      );
+    }
+    await expect(
+      primaryNav.getByRole("link", { name: "Scan" }),
+    ).toHaveAttribute("aria-current", "page");
     const nav = page.getByRole("navigation", { name: "Scan workspace" });
     await expect(nav.getByRole("link", { name: "New scan" })).toBeVisible();
     const start = await nav

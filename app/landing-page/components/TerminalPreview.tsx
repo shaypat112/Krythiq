@@ -26,15 +26,15 @@ export function TerminalPreview() {
       <div
         className={`${styles.laptopLid} border-white/15 bg-black/30 backdrop-blur-2xl`}
       >
-        <LandingGlare radius="10px">
+        <LandingGlare>
           <Card
             className={`${styles.terminal} w-full border border-white/15 bg-black/20 ring-0 backdrop-blur-2xl`}
           >
             <div className="flex items-center gap-3 border-b border-white/10 px-3 py-2 text-xs text-muted-foreground">
               <span className="flex gap-1.5" aria-hidden="true">
-                <span className="size-2 rounded-full bg-[#ff6058]/80" />
-                <span className="size-2 rounded-full bg-[#ffbd2e]/80" />
-                <span className="size-2 rounded-full bg-[#28c840]/80" />
+                <span className="size-2 rounded-full bg-white/40" />
+                <span className="size-2 rounded-full bg-white/25" />
+                <span className="size-2 rounded-full bg-white/15" />
               </span>
               <span>Terminal · demo-app</span>
             </div>
@@ -45,7 +45,7 @@ export function TerminalPreview() {
                   className="group flex min-w-0 items-center justify-between gap-1"
                 >
                   <p className={styles.terminalCommand}>
-                    <span className="text-[#bfa3e9]" aria-hidden="true">
+                    <span className="text-foreground" aria-hidden="true">
                       ${" "}
                     </span>
                     <code>{command}</code>

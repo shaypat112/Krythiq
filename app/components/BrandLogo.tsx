@@ -22,7 +22,7 @@ export function BrandLogo({
         fill
         loading={priority ? "eager" : undefined}
         sizes="48px"
-        className="object-contain"
+        className="object-contain grayscale"
       />
     </span>
   );

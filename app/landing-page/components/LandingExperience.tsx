@@ -49,15 +49,13 @@ export function LandingExperience() {
         <section className={styles.hero} aria-labelledby="hero-heading">
           <div className={styles.heroCopy}>
             <TypedHeadline />
-            <p className={`${styles.intro} ${styles.desktopOnly}`}>Scan your repository for security issues, architecture problems, and slow code. See which files and lines need attention.</p>
-            <p className={`${styles.intro} ${styles.mobileOnly}`}>Scan a repository. See what to fix.</p>
+            <p className={styles.intro}>Find security risks, duplicated logic, and architecture issues with evidence linked to your code.</p>
             <div className={styles.actions}>
-              <LandingCta href="/scan"><span className={styles.desktopOnly}>Get Started</span><span className={styles.mobileOnly}>Start scanning</span> <ArrowRight size={16} aria-hidden="true" /></LandingCta>
-              <a href="#example-report" className={`${styles.textLink} ${styles.desktopOnly}`}>Explore a report</a>
-              <Link href="/auth" className={`${styles.textLink} ${styles.mobileOnly}`}>Sign in</Link>
+              <LandingCta href="/scan">Scan a repository <ArrowRight size={16} aria-hidden="true" /></LandingCta>
+              <Link href="/documentation/installation" className={styles.textLink}>Explore the CLI <ArrowRight size={15} aria-hidden="true" /></Link>
             </div>
           </div>
-          <div className={styles.desktopOnly}>
+          <div>
             <ReportPreview />
           </div>
         </section>
@@ -68,7 +66,7 @@ export function LandingExperience() {
             {useCases.map(({ title, description, href, action }) => (
               <SpotlightCard
                 key={title}
-                spotlightColor="rgba(168, 85, 247, 0.14)"
+                spotlightColor="rgba(255, 255, 255, 0.08)"
                 intensity={1}
                 borderGlow={0.35}
                 proximity={0}
@@ -107,11 +105,11 @@ export function LandingExperience() {
           </ol>
         </section>
 
-        <section className={`${styles.cliSection} ${styles.desktopOnly}`} aria-labelledby="cta-heading">
+        <section className={styles.cliSection} aria-labelledby="cta-heading">
           <LandingGlass>
             <div className={styles.finalCta}>
               <div>
-                <h2 id="cta-heading">Review code from your MacBook.</h2>
+                <h2 id="cta-heading">Review code from your terminal.</h2>
                 <p className={styles.intro}>Install the CLI and scan your project from the terminal.</p>
                 <div className={styles.actions}>
                   <LandingCta href="/documentation/installation">Install the CLI <ArrowRight size={16} aria-hidden="true" /></LandingCta>

@@ -93,7 +93,7 @@ export function ReportPreview() {
                   tabIdPrefix="report"
                   trackColor="rgba(255,255,255,0.04)"
                   thumbColor="rgba(255,255,255,0.14)"
-                  textColor="#d3cbdc"
+                  textColor="#bcbcbc"
                   activeTextColor="#ffffff"
                   radius={11}
                   size="md"

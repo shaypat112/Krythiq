@@ -46,7 +46,7 @@ type WorkspaceTab = "edit" | "changed" | "diff" | "preview" | "collaborators" | 
 const workspaceTabs: Array<ToolbarItem & { id: WorkspaceTab }> = [
   { id: "edit", title: "Files", icon: Code2, activeClassName: "!bg-sky-500/10 !ring-sky-500/30", iconClassName: "text-sky-400" },
   { id: "changed", title: "Changed files", icon: FileCode2, activeClassName: "!bg-amber-500/10 !ring-amber-500/30", iconClassName: "text-amber-400" },
-  { id: "diff", title: "Diff", icon: GitBranch, activeClassName: "!bg-violet-500/10 !ring-violet-500/30", iconClassName: "text-violet-400" },
+  { id: "diff", title: "Diff", icon: GitBranch, activeClassName: "!bg-muted !ring-border", iconClassName: "text-foreground" },
   { id: "preview", title: "Preview", icon: Eye, activeClassName: "!bg-emerald-500/10 !ring-emerald-500/30", iconClassName: "text-emerald-400" },
   { id: "collaborators", title: "Collaborators", icon: Users, activeClassName: "!bg-pink-500/10 !ring-pink-500/30", iconClassName: "text-pink-400" },
   { id: "publish", title: "Publish", icon: Check, activeClassName: "!bg-cyan-500/10 !ring-cyan-500/30", iconClassName: "text-cyan-400" },
