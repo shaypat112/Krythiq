@@ -7,6 +7,7 @@ import { scanLevelConfig, type ScanTier } from "@/app/lib/scanner/scan-levels";
 import type { ScanScope } from "@/app/lib/ai-settings";
 import type { SemanticSimilarityAssessment } from "@/app/lib/code-intelligence";
 import { analyzeFileReachability, detectEngineeringResidue, findingFingerprint, toPersistedCodeGraphReport, type PersistedCodeGraphReport } from "@/app/lib/code-intelligence";
+import { comparisonStatus, inventoryIsComplete, selectScanBlobs } from "@/app/lib/scan-coverage";
 
 type Severity = "low" | "medium" | "high" | "critical";
 
@@ -570,24 +571,20 @@ export async function runGitHubScanWithToken(
     );
     const ignore = new Set([...scannerPolicy.defaultIgnoreDirectories, ...(options.ignore ?? [])]);
     const scanScope = options.scanScope ?? "all";
-    const eligibleBlobs = tree.tree.filter((entry) => {
+    const candidates = tree.tree.filter((entry) => {
       const isManifest = manifests.includes(entry.path);
       const isResolutionConfig = /(?:^|\/)(?:package\.json|tsconfig(?:\.[^/]+)?\.json|jsconfig(?:\.[^/]+)?\.json)$/i.test(entry.path);
-      const sizeLimit = isManifest ? Math.min(5 * 1024 * 1024, scannerPolicy.limits.maxScanBytes) : scannerPolicy.limits.maxFileBytes;
       return entry.type === "blob" &&
-        (entry.size ?? sizeLimit + 1) <= sizeLimit &&
         (shouldScanFile(entry.path, ignore) || isManifest || isResolutionConfig) &&
         (isManifest || isResolutionConfig || shouldIncludeInScope(entry.path, scanScope));
     });
-    const blobs: typeof eligibleBlobs = [];
-    let selectedBytes = 0;
     const tierFileLimit = scanLevelConfig[options.scanTier ?? "mid"].maxFiles;
-    for (const blob of eligibleBlobs) {
-      const blobBytes = blob.size ?? 0;
-      if (blobs.length >= Math.min(tierFileLimit, scannerPolicy.limits.maxFiles) || selectedBytes + blobBytes > scannerPolicy.limits.maxScanBytes) break;
-      blobs.push(blob);
-      selectedBytes += blobBytes;
-    }
+    const selection = selectScanBlobs(candidates, {
+      maxFiles: Math.min(tierFileLimit, scannerPolicy.limits.maxFiles),
+      maxBytes: scannerPolicy.limits.maxScanBytes,
+      maxFileBytes: (blob) => manifests.includes(blob.path) ? Math.min(5 * 1024 * 1024, scannerPolicy.limits.maxScanBytes) : scannerPolicy.limits.maxFileBytes,
+    });
+    const blobs = selection.selected;
     const files: RepositoryFile[] = [];
     for (let index = 0; index < blobs.length; index += 10) {
       const batch = blobs.slice(index, index + 10);
@@ -609,7 +606,7 @@ export async function runGitHubScanWithToken(
       scanScope === "frontend"
         ? []
         : await scanKnownDependencies(files, onProgress);
-    const coverageComplete = blobs.length === eligibleBlobs.length;
+    const coverageComplete = inventoryIsComplete(selection.candidateCount, blobs.length, files.length);
     const graphAnalysis = scanScope === "all"
       ? analyzeFileReachability(analysisFiles, { coverageComplete })
       : null;
@@ -635,9 +632,7 @@ export async function runGitHubScanWithToken(
     if (comparison) {
       const existing = new Set(comparison.existingFindingFingerprints);
       for (const finding of findings) {
-        finding.changeStatus = finding.source === "code-graph" || finding.source === "regex"
-          ? existing.has(finding.fingerprint!) ? "existing" : "new"
-          : "not-compared";
+        finding.changeStatus = comparisonStatus(finding.source === "code-graph" || finding.source === "regex", existing.has(finding.fingerprint!), comparison.baseCoverageComplete);
       }
       const residueFindings = detectEngineeringResidue(
         findings.filter((finding): finding is Finding & { fingerprint: string } => Boolean(finding.fingerprint)),
@@ -760,22 +755,15 @@ async function compareWithBase(input: {
   }>(`/repos/${input.owner}/${input.repo}/git/trees/${comparison.base_commit.sha}?recursive=1`);
   if (baseTree.truncated) throw new Error("Base repository snapshot is too large to compare safely.");
   const ignore = new Set([...scannerPolicy.defaultIgnoreDirectories, ...(input.options.ignore ?? [])]);
-  const eligible = baseTree.tree.filter((entry) => {
+  const candidates = baseTree.tree.filter((entry) => {
     const resolutionConfig = /(?:^|\/)(?:package\.json|tsconfig(?:\.[^/]+)?\.json|jsconfig(?:\.[^/]+)?\.json)$/i.test(entry.path);
     return entry.type === "blob" &&
-      (entry.size ?? scannerPolicy.limits.maxFileBytes + 1) <= scannerPolicy.limits.maxFileBytes &&
       (shouldScanFile(entry.path, ignore) || resolutionConfig) &&
       (resolutionConfig || shouldIncludeInScope(entry.path, input.scanScope));
   });
-  const selected: typeof eligible = [];
-  let selectedBytes = 0;
   const fileLimit = Math.min(scanLevelConfig[input.options.scanTier ?? "mid"].maxFiles, scannerPolicy.limits.maxFiles);
-  for (const blob of eligible) {
-    const bytes = blob.size ?? 0;
-    if (selected.length >= fileLimit || selectedBytes + bytes > scannerPolicy.limits.maxScanBytes) break;
-    selected.push(blob);
-    selectedBytes += bytes;
-  }
+  const selection = selectScanBlobs(candidates, { maxFiles: fileLimit, maxBytes: scannerPolicy.limits.maxScanBytes, maxFileBytes: () => scannerPolicy.limits.maxFileBytes });
+  const selected = selection.selected;
   const files: RepositoryFile[] = [];
   for (let index = 0; index < selected.length; index += 10) {
     const loaded = await Promise.all(selected.slice(index, index + 10).map(async (blob) => {
@@ -786,9 +774,10 @@ async function compareWithBase(input: {
     }));
     files.push(...loaded.filter((file): file is RepositoryFile => file !== null));
   }
+  const baseCoverageComplete = inventoryIsComplete(selection.candidateCount, selected.length, files.length);
   const baseRegex = (await scanFiles(files, input.options)).map(ensureFindingFingerprint);
   const baseGraph = input.scanScope === "all"
-    ? analyzeFileReachability(files, { coverageComplete: selected.length === eligible.length }).findings.map(ensureFindingFingerprint)
+    ? analyzeFileReachability(files, { coverageComplete: baseCoverageComplete }).findings.map(ensureFindingFingerprint)
     : [];
   const existingFindingFingerprints = [...new Set([...baseRegex, ...baseGraph].map((finding) => finding.fingerprint!))].sort();
   const existing = new Set(existingFindingFingerprints);
@@ -805,9 +794,9 @@ async function compareWithBase(input: {
     })).sort((a, b) => a.file.localeCompare(b.file)),
     existingFindingFingerprints,
     newFindingFingerprints: input.currentFindings
-      .filter((finding) => (finding.source === "regex" || finding.source === "code-graph") && !existing.has(finding.fingerprint!))
+      .filter((finding) => comparisonStatus(finding.source === "regex" || finding.source === "code-graph", existing.has(finding.fingerprint!), baseCoverageComplete) === "new")
       .map((finding) => finding.fingerprint!)
       .sort(),
-    baseCoverageComplete: selected.length === eligible.length,
+    baseCoverageComplete,
   };
 }
