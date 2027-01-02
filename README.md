@@ -2,7 +2,7 @@
 
 Repository: <https://github.com/shaypat112/Krythiq>
 
-Krythiq is a code intelligence and application security platform for reviewing GitHub repositories. It combines fast static checks with optional AI-generated repository context, then presents findings, architecture notes, remediation priorities, and scan history in a team-oriented web dashboard.
+Krythiq is a codebase intelligence platform for examining repository structure, potential code and security issues, and their supporting evidence. It combines deterministic checks with optional AI-generated context and presents findings, architecture notes, and scan history in a web workspace.
 
 The repository also contains the publishable `krythiq` CLI, which scans local projects and analyzes terminal failures without requiring the web application.
 
@@ -16,6 +16,7 @@ The repository also contains the publishable `krythiq` CLI, which scans local pr
 - Supports teams, environments, notifications, outgoing webhooks, and retention controls
 - Provides Stripe-backed billing and account management
 - Includes a local CLI for security scans, CI output, and terminal trace analysis
+- Explains local static import paths to a selected file with `krythiq impact . --file src/example.ts`; results are bounded candidates, not predictions of runtime behavior
 
 ## Architecture
 
@@ -62,7 +63,7 @@ Authentication is carried by a Supabase access token. Database access is perform
 app/
 ├── api/                  # Server-side route handlers
 ├── auth/                 # Supabase authentication UI
-├── dashboard/            # Signed-in overview
+├── dashboard/            # Redirect to account settings
 ├── documentation/        # Product and CLI documentation
 ├── landing-page/         # Public marketing site
 ├── lib/                  # Browser utilities and server integrations
@@ -74,7 +75,7 @@ app/
 └── settings/             # Account, team, billing, and integration settings
 
 backend/
-├── src/commands/         # CLI commands: scan, report, doctor, run, auth, and dashboard connection
+├── src/commands/         # CLI commands, including scan, impact, report, doctor, and run
 ├── src/lib/              # Mistral integration
 ├── src/utils/            # Configuration, updates, and trace extraction
 └── README.md             # Complete CLI documentation
@@ -95,7 +96,7 @@ public/                   # Static images and social metadata
 - Anthropic for CLI terminal trace analysis
 - Stripe for subscriptions and billing
 - Resend for transactional email
-- Radix UI, Framer Motion, Recharts, and React Three Fiber
+- Radix UI, Motion, and Recharts
 
 ## Local development
 

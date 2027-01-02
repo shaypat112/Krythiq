@@ -6,6 +6,7 @@ import { initCommand } from "./commands/init.js";
 import { scanCommand } from "./commands/scan.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { reportCommand } from "./commands/report.js";
+import { impactCommand } from "./commands/impact.js";
 import { authCommand } from "./commands/auth.js";
 import { connectCommand } from "./commands/connect.js";
 import { whoamiCommand } from "./commands/whoami.js";
@@ -19,7 +20,7 @@ export async function runCli() {
   const pkg = require("../package.json");
 
   // Check for updates in background (non-blocking)
-  if (!["doctor", "report"].includes(process.argv[2] ?? "") && !process.argv.includes("--offline")) checkUpdate(pkg.name, pkg.version);
+  if (!["doctor", "report", "impact"].includes(process.argv[2] ?? "") && !process.argv.includes("--offline")) checkUpdate(pkg.name, pkg.version);
 
   const program = new Command();
 
@@ -74,6 +75,13 @@ export async function runCli() {
     .addOption(new Option("--depth <level>", "deterministic scan depth").choices(["quick", "standard", "deep"]).default("standard"))
     .option("--offline", "run a local scan with no network lookups, publishing, or hosted AI")
     .action(scanCommand);
+
+  program
+    .command("impact [path]")
+    .description("show bounded local static import paths to a file (default path: .)")
+    .requiredOption("--file <path>", "file relative to the analysis directory")
+    .addOption(new Option("--format <fmt>", "output format").choices(["text", "json"]).default("text"))
+    .action(impactCommand);
 
   program
     .command("doctor [path]")
