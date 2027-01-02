@@ -190,6 +190,7 @@ export type WorkspacePackage = {
   name: string;
   directory: string;
   publicEntryPoints: string[];
+  subpathExports: Record<string, string | null> | null;
 };
 
 export type ModuleResolutionIndex = {

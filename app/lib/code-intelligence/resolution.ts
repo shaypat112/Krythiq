@@ -38,7 +38,11 @@ export function buildModuleResolutionIndex(files: SourceInput[]): ModuleResoluti
         const directory = path.posix.dirname(filePath) === "." ? "" : path.posix.dirname(filePath);
         const publicEntryPoints = packageTargets(manifest)
           .map((target) => normalizeProjectPath(path.posix.join(directory, target)));
-        workspacePackages.set(manifest.name, { name: manifest.name, directory, publicEntryPoints });
+        const exportsField = manifest.exports;
+        const subpathExports: Record<string, string | null> | null = exportsField && typeof exportsField === "object" && !Array.isArray(exportsField)
+          ? Object.fromEntries(Object.entries(exportsField).filter(([key]) => key.startsWith("./")).map(([key, value]) => [key, typeof value === "string" && value.startsWith("./") && !key.includes("*") && !value.includes("*") ? value : null]))
+          : null;
+        workspacePackages.set(manifest.name, { name: manifest.name, directory, publicEntryPoints, subpathExports });
       } catch {
         // Malformed manifests remain unavailable rather than producing guessed package edges.
       }
@@ -74,7 +78,13 @@ export function resolveModuleSpecifier(input: {
   const workspace = findWorkspacePackage(specifier, index.workspacePackages);
   if (!workspace) return null;
   const subpath = specifier === workspace.name ? "" : specifier.slice(workspace.name.length + 1);
-  if (subpath) return resolveCandidate(normalizeProjectPath(path.posix.join(workspace.directory, subpath)), modules);
+  if (subpath) {
+    const exported = workspace.subpathExports?.[`./${subpath}`];
+    if (exported) return resolveCandidate(normalizeProjectPath(path.posix.join(workspace.directory, exported)), modules);
+    // A conditional or wildcard export cannot safely be reduced to one graph edge.
+    if (workspace.subpathExports && (`./${subpath}` in workspace.subpathExports || Object.keys(workspace.subpathExports).some((key) => key.includes("*")))) return null;
+    return resolveCandidate(normalizeProjectPath(path.posix.join(workspace.directory, subpath)), modules);
+  }
   for (const target of workspace.publicEntryPoints) {
     const resolved = resolveCandidate(target, modules);
     if (resolved) return resolved;

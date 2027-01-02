@@ -69,6 +69,21 @@ test("resolves workspace package names and subpaths in a monorepo", () => {
   assert.deepEqual(result.findings.filter((finding) => finding.type === "UNUSED_FILE_CANDIDATE").map((finding) => finding.file), ["packages/unused/src/index.ts"]);
 });
 
+test("resolves explicit workspace subpath exports and reports ambiguous conditions", () => {
+  const result = analyzeFileReachability([
+    file("app/page.tsx", "import '@acme/core/helper'; import '@acme/core/conditional'"),
+    file("packages/core/package.json", JSON.stringify({ name: "@acme/core", exports: { "./helper": "./src/helper.ts", "./conditional": { import: "./src/esm.ts", require: "./src/cjs.ts" } } })),
+    file("packages/core/src/helper.ts"),
+    file("packages/core/src/esm.ts"),
+    file("packages/core/src/cjs.ts"),
+  ]);
+
+  assert.ok(result.reachable.has("packages/core/src/helper.ts"));
+  assert.ok(!result.findings.some((finding) => finding.file === "packages/core/src/helper.ts" && finding.type === "UNUSED_FILE_CANDIDATE"));
+  assert.ok(result.diagnostics.some((diagnostic) => diagnostic.code === "unresolved-import" && diagnostic.message.includes("conditional")));
+  assert.ok(result.findings.filter((finding) => finding.type === "UNUSED_FILE_CANDIDATE").every((finding) => finding.confidence === "medium"));
+});
+
 test("reports unresolved and non-literal dynamic imports as uncertainty", () => {
   const result = analyzeFileReachability([
     file("package.json", JSON.stringify({ main: "./index.ts" })),
