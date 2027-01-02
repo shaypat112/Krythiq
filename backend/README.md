@@ -84,6 +84,28 @@ Use `--no-browser` on remote or headless machines. Keep the terminal running unt
 
 **Server rollout:** apply `supabase/migrations/20261017020000_cli_session_lifecycle.sql` before deploying the updated CLI API. It adds atomic device exchange, short-lived access credentials, renewal and revocation RPCs, and shared usage totals. Browser clients cannot modify credential hashes or undo revocation. See `tests/database/README.md` for the isolated migration regression test.
 
+## `krythiq discover <query>`
+
+```bash
+export FIRECRAWL_API_KEY="your-personal-key"
+krythiq discover "React accessibility documentation" --yes
+krythiq discover "TypeScript module resolution" --yes --format json
+```
+
+This optional command sends only the query you supply to Firecrawl's search API,
+using your own key; it can consume provider credits. Remove private source,
+credentials, internal URLs, and proprietary identifiers from the query. `--yes`
+confirms the external request, and `--offline` prevents it. Queries passed on a
+command line may be visible in shell history and to local process inspection.
+At most five HTTPS results are returned with their source URLs, retrieval time,
+and provider-reported credit usage when available.
+The command does not crawl pages, send repository context, verify result claims,
+or evaluate snippet licenses. Results are untrusted external content. It does not
+provide a shared service, saved research, provider-side budgets, or offline search.
+The integration uses the [Firecrawl search API](https://docs.firecrawl.dev/api-reference/endpoint/search)
+without optional page scraping. Consult the provider's current terms and pricing
+before using your key.
+
 ## `krythiq doctor [path]`
 
 ```bash
