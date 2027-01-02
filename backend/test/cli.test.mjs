@@ -69,12 +69,28 @@ test("impact reports local import paths and rejects paths outside the project", 
   const report = JSON.parse(result.stdout);
   assert.equal(report.target, "src/session.ts");
   assert.deepEqual(report.provenance, { analyzer: "krythiq-module-graph", source: "local-working-tree", revision: null });
+  assert.equal(typeof report.inventory.skippedByPolicy, "number");
+  assert.equal(typeof report.inventory.unsupported, "number");
   assert.deepEqual(report.paths.map((item) => item.file), ["src/feature.ts", "src/entry.ts"]);
   assert.equal(report.paths[1].edges[0].line, 1);
   assert.match(report.caveats[0], /not confirmed runtime/);
   const outside = run(["impact", ".", "--file", "../outside.ts", "--format", "json"], root);
   assert.equal(outside.status, 2);
   assert.equal(outside.stdout, "");
+});
+
+test("impact discloses omitted non-default TypeScript configuration", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "krythiq-impact-config-"));
+  await mkdir(path.join(root, "src"));
+  await writeFile(path.join(root, "tsconfig.app.json"), JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }));
+  await writeFile(path.join(root, "src", "entry.ts"), "import '@/session';\n");
+  await writeFile(path.join(root, "src", "session.ts"), "export const session = 1;\n");
+  const result = run(["impact", ".", "--file", "src/session.ts", "--format", "json"], root);
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.paths.length, 0);
+  assert.ok(report.inventory.unsupported > 0);
+  assert.ok(report.caveats.some((item) => item.includes("config inheritance")));
 });
 
 test("offline scans report coverage and keep JSON machine-readable", async () => {

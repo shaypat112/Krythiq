@@ -36,6 +36,9 @@ export async function impactCommand(scanPath: string = ".", options: ImpactOptio
   const caveats = [
     "Paths describe static imports, not confirmed runtime or behavioral impact.",
     "Dynamic loading, framework conventions, external consumers, and unsupported files may be missing.",
+    "Non-default TypeScript/JavaScript config files, config inheritance, and Git ignore rules are not fully modeled.",
+    ...(inventory.skippedByPolicy ? [`${inventory.skippedByPolicy} file or directory entr${inventory.skippedByPolicy === 1 ? "y was" : "ies were"} skipped by inventory policy.`] : []),
+    ...(inventory.unsupported ? [`${inventory.unsupported} unsupported file(s) were not analyzed.`] : []),
     ...(inventory.skippedByLimits ? [`${inventory.skippedByLimits} file(s) exceeded inventory limits.`] : []),
     ...(inventory.failedReads ? [`${inventory.failedReads} file(s) could not be read.`] : []),
     ...(impact.truncated ? ["Results reached the depth or file limit."] : []),
@@ -49,7 +52,7 @@ export async function impactCommand(scanPath: string = ".", options: ImpactOptio
     maxFiles: 500,
     paths: impact.paths,
     truncated: impact.truncated,
-    inventory: { loaded: inventory.files.length, skippedByLimits: inventory.skippedByLimits, failedReads: inventory.failedReads },
+    inventory: { loaded: inventory.files.length, skippedByPolicy: inventory.skippedByPolicy, unsupported: inventory.unsupported, skippedByLimits: inventory.skippedByLimits, failedReads: inventory.failedReads },
     diagnostics: graph.diagnostics,
     caveats,
   };

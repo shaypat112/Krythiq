@@ -100,6 +100,11 @@ verified calls, tests, runtime execution, or guaranteed behavioral impact.
 Dynamic loading, external consumers, unsupported conventions, and files skipped
 by the inventory can make results incomplete. A missing or excluded target exits
 with code 2; an empty importer list is not proof that a file is unused.
+The current inventory walks the directory tree before applying file and byte
+budgets, so discovery time and memory are not bounded by those budgets. An
+unreadable directory can terminate the command. Symlinks and default ignored
+directories are excluded and counted as policy-skipped entries. Git ignore rules,
+non-default tsconfig/jsconfig files and config inheritance are not fully modeled.
 
 ## `krythiq doctor [path]`
 
