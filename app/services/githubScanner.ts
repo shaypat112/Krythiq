@@ -523,11 +523,13 @@ export async function runGitHubScanWithToken(
     publicRepository = repository.private === false && (!repository.visibility || repository.visibility === "public");
     repositoryLoaded = true;
     const languageBytes = await githubRequest<Record<string, number>>(`/repos/${owner}/${repo}/languages`);
+    const branch = await githubRequest<{ commit: { sha: string } }>(`/repos/${owner}/${repo}/branches/${encodeURIComponent(repository.default_branch)}`);
+    const headSha = branch.commit.sha;
     const tree = await githubRequest<{
       sha: string;
       truncated: boolean;
       tree: Array<{ path: string; type: string; sha: string; size?: number }>;
-    }>(`/repos/${owner}/${repo}/git/trees/${encodeURIComponent(repository.default_branch)}?recursive=1`);
+    }>(`/repos/${owner}/${repo}/git/trees/${encodeURIComponent(headSha)}?recursive=1`);
     if (tree.truncated) {
       throw new Error("Repository is too large to scan safely in one request.");
     }
@@ -574,7 +576,7 @@ export async function runGitHubScanWithToken(
       const batch = blobs.slice(index, index + 10);
       const loaded = await Promise.all(batch.map(async (blob) => {
         if (publicRepository) {
-          const content = await readPublicBlob(owner, repo, repository.default_branch, blob);
+          const content = await readPublicBlob(owner, repo, headSha, blob);
           if (content !== null) return { path: blob.path, content };
         }
         const data = await githubRequest<{ content: string; encoding: string }>(`/repos/${owner}/${repo}/git/blobs/${blob.sha}`);
@@ -655,7 +657,7 @@ export async function runGitHubScanWithToken(
     const comparison = options.baseRef
       ? await compareWithBase({
           baseRef: options.baseRef,
-          headRef: tree.sha,
+          headRef: headSha,
           owner,
           repo,
           options,
@@ -701,7 +703,7 @@ export async function runGitHubScanWithToken(
       codeGraph,
       coverage,
       scanDepth,
-      revision: { headSha: tree.sha, baseSha: comparison?.baseSha ?? null, mode: comparison ? "change" as const : "full" as const },
+      revision: { headSha, baseSha: comparison?.baseSha ?? null, mode: comparison ? "change" as const : "full" as const },
       comparison,
     };
   } catch (error: unknown) {
@@ -729,14 +731,14 @@ export async function runGitHubScanWithToken(
 async function readPublicBlob(
   owner: string,
   repo: string,
-  branch: string,
+  revision: string,
   blob: { path: string; size?: number; sha: string },
 ) {
   if (blob.size === undefined) return null;
   const filePath = blob.path.split("/").map(encodeURIComponent).join("/");
   try {
     const response = await fetch(
-      `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${encodeURIComponent(branch)}/${filePath}`,
+      `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(revision)}/${filePath}`,
       { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000) },
     );
     if (!response.ok || !response.body) return null;
@@ -755,7 +757,7 @@ async function readPublicBlob(
       await reader.cancel().catch(() => undefined);
     }
     const content = Buffer.concat(chunks);
-    // The branch may have moved since the tree was read. Verify against that tree.
+    // Verify the bytes against the selected tree before using the public response.
     const sha = createHash("sha1").update(`blob ${bytes}\0`).update(content).digest("hex");
     return sha === blob.sha ? content.toString("utf8") : null;
   } catch {

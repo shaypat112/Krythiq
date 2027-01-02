@@ -17,6 +17,12 @@ const { outputFiles } = await build({
 const scannerModule = { exports: {} };
 compileFunction(outputFiles[0].text, ["require", "module"])(createRequire(import.meta.url), scannerModule);
 const { runGitHubScanWithToken } = scannerModule.exports;
+const githubReadBundle = await build({
+  entryPoints: [fileURLToPath(new URL("./server/github-read.ts", import.meta.url))],
+  bundle: true, platform: "node", format: "cjs", packages: "external", write: false,
+});
+const githubReadModule = { exports: {} };
+compileFunction(githubReadBundle.outputFiles[0].text, ["require", "module"])(createRequire(import.meta.url), githubReadModule);
 
 const repoUrl = "https://github.com/example/project";
 const apiPath = "/repos/example/project";
@@ -31,19 +37,48 @@ test("a revoked OAuth token falls back to anonymous GitHub reads and a verified 
     const { hostname, pathname } = new URL(url);
     if (hostname === "raw.githubusercontent.com") {
       assert.equal(init.headers, undefined);
+      assert.equal(pathname, "/example/project/commit-sha/index.ts");
       return new Response(source);
     }
     credentials.push(init.headers.Authorization ?? null);
     if (init.headers.Authorization) return Response.json({}, { status: 401 });
     if (pathname === apiPath) return Response.json(repository);
     if (pathname === `${apiPath}/languages`) return Response.json({ TypeScript: 100 });
-    if (pathname === `${apiPath}/git/trees/main`) return Response.json(tree);
+    if (pathname === `${apiPath}/branches/main`) return Response.json({ commit: { sha: "commit-sha" } });
+    if (pathname === `${apiPath}/git/trees/commit-sha`) return Response.json(tree);
     assert.fail(`Unexpected request to ${url}`);
   });
 
   const scan = await runGitHubScanWithToken(repoUrl, {}, "expired");
   assert.equal(scan.profile.metrics.scannedFiles, 1);
-  assert.deepEqual(credentials, ["Bearer expired", null, null, null]);
+  assert.equal(scan.revision.headSha, "commit-sha");
+  assert.deepEqual(credentials, ["Bearer expired", null, null, null, null]);
+});
+
+test("comparison and report use the pinned commit, not the tree identifier", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === "raw.githubusercontent.com") return new Response(source);
+    if (pathname === apiPath) return Response.json(repository);
+    if (pathname === `${apiPath}/languages`) return Response.json({ TypeScript: 100 });
+    if (pathname === `${apiPath}/branches/main`) return Response.json({ commit: { sha: "commit-sha" } });
+    if (pathname === `${apiPath}/git/trees/commit-sha`) return Response.json(tree);
+    if (pathname === `${apiPath}/compare/base...commit-sha`) return Response.json({ base_commit: { sha: "base-commit" }, files: [] });
+    if (pathname === `${apiPath}/git/trees/base-commit`) return Response.json(tree);
+    if (pathname === `${apiPath}/git/blobs/${sha}`) return Response.json({ encoding: "base64", content: Buffer.from(source).toString("base64") });
+    assert.fail(`Unexpected request to ${url}`);
+  });
+  const scan = await runGitHubScanWithToken(repoUrl, { baseRef: "base" });
+  assert.equal(scan.revision.headSha, "commit-sha");
+  assert.equal(scan.revision.baseSha, "base-commit");
+});
+
+test("compare requests do not permit path traversal", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  for (const endpoint of ["/repos/example/../compare/base...head", "/repos/example/project/compare/../other...head", "/repos/example/project/compare/base...head/../x"]) {
+    await assert.rejects(githubReadModule.exports.readGitHubResponse(endpoint), { status: 400 });
+  }
+  assert.equal(fetchMock.mock.callCount(), 0);
 });
 
 test("GitHub rate-limiting responses are reported as rate limits with or without Retry-After", async (t) => {
