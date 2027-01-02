@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Repository security scans, findings, and remediation workflows.",
     start_url: "/",
     display: "standalone",
-    background_color: "#11151a",
-    theme_color: "#11151a",
+    background_color: "#000000",
+    theme_color: "#000000",
     icons: [
       {
         src: "/krythiq-mark-192.png",

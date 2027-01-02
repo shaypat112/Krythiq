@@ -1,9 +1,9 @@
 .page {
   --ink: var(--foreground);
   --landing-muted: var(--muted-foreground);
-  --landing-accent: #bfa3e9;
+  --landing-accent: #f5f4f0;
   --line: rgba(255, 255, 255, 0.1);
-  --canvas: #09080b;
+  --canvas: #000;
   position: relative;
   overflow-x: clip;
   min-height: 100vh;
@@ -17,7 +17,7 @@
 }
 
 .page :is(a, button, [tabindex]):focus-visible {
-  outline: 2px solid #8961dd;
+  outline: 2px solid #f5f4f0;
   outline-offset: 4px;
 }
 
@@ -140,6 +140,16 @@
   }
 }
 .specularCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.1rem;
+  border-radius: 0.625rem;
+  background: #f5f4f0;
+  color: #080808;
+  font-size: 0.875rem;
+  font-weight: 600;
   min-height: 2.75rem;
   white-space: nowrap;
   box-shadow:
@@ -149,6 +159,8 @@
 }
 .glassPanel {
   border: 1px solid rgb(255 255 255 / 0.1);
+  background: #101010;
+  border-radius: 1rem;
   min-width: 0;
 }
 .reportTabScroll {
@@ -246,8 +258,8 @@
   background: rgb(255 184 86 / 0.13);
 }
 .info {
-  color: #dcc3ff;
-  background: rgb(191 163 233 / 0.14);
+  color: #dedede;
+  background: rgb(255 255 255 / 0.08);
 }
 .detail {
   padding-block: 0.55rem;
@@ -414,7 +426,7 @@
     display: revert;
   }
   .navHeader {
-    background: rgb(9 8 11 / 0.92);
+    background: rgb(0 0 0 / 0.94);
     -webkit-backdrop-filter: blur(18px);
     backdrop-filter: blur(18px);
     border-bottom-color: rgb(255 255 255 / 0.08);
@@ -470,7 +482,7 @@
     padding-block: clamp(2rem, 6vw, 3rem);
   }
   .hero h1 {
-    font-size: clamp(2rem, 6.5vw, 3.5rem);
+    font-size: clamp(2.4rem, 10vw, 3.5rem);
   }
   .intro {
     margin-top: 0.85rem;
@@ -549,6 +561,10 @@
   .terminal [data-slot="button"] {
     width: 2.75rem;
     height: 2.75rem;
+  }
+  .terminalCommand {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }
 @media (width < 40rem) {

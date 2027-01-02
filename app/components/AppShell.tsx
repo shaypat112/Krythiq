@@ -24,7 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BookOpen, FileSearch, Settings2, Bell, ChevronDown, Coins, UserRound } from "lucide-react";
+import { BookOpen, FileSearch, FileText, Settings2, Bell, ChevronDown, Coins, UserRound } from "lucide-react";
 import { formatTokens } from "@/app/lib/tokens";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DesktopRequired } from "./mobile/DesktopRequired";
@@ -33,6 +33,13 @@ import { SiteFooter } from "./SiteFooter";
 
 const appLinks = [
   { href: "/scan", label: "Workspace", icon: FileSearch },
+  { href: "/documentation", label: "Docs", icon: BookOpen },
+  { href: "/settings", label: "Settings", icon: Settings2 },
+];
+
+const mobileLinks = [
+  { href: "/scan", label: "Scan", icon: FileSearch },
+  { href: "/reports", label: "Reports", icon: FileText },
   { href: "/documentation", label: "Docs", icon: BookOpen },
   { href: "/settings", label: "Settings", icon: Settings2 },
 ];
@@ -314,7 +321,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <DesktopRequired enabled={!isPublicRoute && !isMobileWorkspacePath(pathname)}>
-    <div className="min-h-screen bg-transparent text-foreground transition-colors">
+    <div className={`min-h-dvh bg-transparent text-foreground transition-colors ${user && !isPublicRoute && isMobileWorkspacePath(pathname) ? "pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-0" : ""}`}>
       <a href="#main-content" className="sr-only z-[100] rounded-md bg-foreground px-4 py-2 text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
@@ -326,7 +333,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 <BrandLogo className="h-8 w-8 rounded-lg" priority /><span className="hidden text-base font-semibold tracking-tight lg:inline">Krythiq</span>
               </Link>
               {user ? <TeamSwitcher /> : null}
-              <nav aria-label="Primary" className="workspace-navigation relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-0.5 py-1 text-sm text-muted-foreground">
+              <nav aria-label="Primary" className="workspace-navigation relative hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto px-0.5 py-1 text-sm text-muted-foreground sm:flex">
 
                 {appLinks.map((link) => {
                   const active = pathname === link.href || pathname?.startsWith(`${link.href}/`);
@@ -351,7 +358,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	              <div className="flex items-center gap-3">
                   <Link
                     href="/settings?section=tokens"
-                    className="inline-flex h-11 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium transition hover:bg-muted"
+                    className="hidden h-11 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium transition hover:bg-muted sm:inline-flex"
                     aria-label={tokenBalance === null ? "Loading Token balance" : formatTokens(tokenBalance)}
                   >
                     <Coins className="h-4 w-4 text-amber-500" />
@@ -487,6 +494,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       <main id="main-content" className="workspace-content mx-auto max-w-[1600px] px-4 py-4 sm:px-8 sm:py-8">{children}</main>
       <SiteFooter />
+      {user && !isPublicRoute && isMobileWorkspacePath(pathname) ? (
+        <nav aria-label="Mobile navigation" className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-border bg-background/95 px-2 pt-1 backdrop-blur-xl sm:hidden">
+          {mobileLinks.map(({ href, label, icon: Icon }) => {
+            const active = pathname === href || pathname?.startsWith(`${href}/`);
+            return (
+              <Link key={href} href={href} aria-current={active ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium transition-colors ${active ? "text-foreground" : "text-muted-foreground"}`}>
+                <Icon className="h-5 w-5" strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
     </div>
     </DesktopRequired>
   );

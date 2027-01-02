@@ -187,8 +187,8 @@ export function UsageTable({
                   <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="usageSpent" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4} />
-                        <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.02} />
+                        <stop offset="5%" stopColor="#d4d4d4" stopOpacity={0.4} />
+                        <stop offset="95%" stopColor="#d4d4d4" stopOpacity={0.02} />
                       </linearGradient>
                       <linearGradient id="usageAdded" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
@@ -202,7 +202,7 @@ export function UsageTable({
                       contentStyle={{ borderRadius: 12, borderColor: "var(--border)", background: "var(--popover)", color: "var(--popover-foreground)" }}
                       formatter={(value, name) => [Number(value).toLocaleString(), name === "used" ? "Used" : "Added"]}
                     />
-                    <Area type="monotone" dataKey="used" stroke="#8b5cf6" strokeWidth={2} fill="url(#usageSpent)" />
+                    <Area type="monotone" dataKey="used" stroke="#d4d4d4" strokeWidth={2} fill="url(#usageSpent)" />
                     <Area type="monotone" dataKey="added" stroke="#10b981" strokeWidth={2} fill="url(#usageAdded)" />
                   </AreaChart>
                 </ResponsiveContainer>

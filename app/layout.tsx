@@ -7,7 +7,7 @@ import { ThemeProvider } from "./components/theme-provider";
 import TeamProvider from "./components/TeamProvider";
 import { Geist } from "next/font/google";
 import { cn } from "./lib/utils";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 import { Toaster } from "@/components/ui/sonner";
@@ -15,6 +15,12 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://krythiq.dev";
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#000000",
+};
 const structuredData = {
   "@context": "https://schema.org",
   "@type": "Organization",

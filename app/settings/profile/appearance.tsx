@@ -14,7 +14,7 @@ export function AppearanceSettings() {
     <SectionCard title="Appearance" description="Make the background comfortable for your display. Changes apply immediately and are saved in this browser.">
       <Toggle
         label="Glass shards background"
-        description="Show the purple ambient background across Krythiq. Turn it off for a plain black background."
+        description="Show the subtle ambient background across Krythiq. Turn it off for a plain black background."
         checked={enabled}
         onChange={(value) => updateAmbientPreferences({ enabled: value })}
       />
@@ -32,7 +32,7 @@ export function AppearanceSettings() {
           value={sharpness}
           disabled={!enabled}
           onChange={(event) => updateAmbientPreferences({ sharpness: Number(event.target.value) })}
-          className="w-full cursor-pointer accent-[#bfa3e9] disabled:cursor-not-allowed disabled:opacity-40"
+          className="w-full cursor-pointer accent-foreground disabled:cursor-not-allowed disabled:opacity-40"
         />
         <div className="flex justify-between text-xs text-muted-foreground"><span>Soft</span><span>Sharp</span></div>
       </div>

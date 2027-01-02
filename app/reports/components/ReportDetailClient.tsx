@@ -258,14 +258,14 @@ export function ReportDetailClient({ repo }: { repo: string }) {
       ) : null}
 
       <section className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
-        <Card className="overflow-hidden border-violet-500/25 bg-card">
+        <Card className="overflow-hidden border-border bg-card">
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="rounded-xl bg-violet-500/15 p-2 text-violet-400"><Bot className="h-5 w-5" /></span>
+                <span className="rounded-xl bg-muted p-2 text-foreground"><Bot className="h-5 w-5" /></span>
                 <CardTitle>AI scan feedback</CardTitle>
               </div>
-              <Badge className="border-violet-500/30 bg-violet-500/10 text-violet-300"><Sparkles className="mr-1 h-3 w-3" /> Generated insight</Badge>
+              <Badge className="border-border bg-muted text-foreground"><Sparkles className="mr-1 h-3 w-3" /> Generated insight</Badge>
             </div>
           </CardHeader>
           <CardContent>
@@ -273,9 +273,9 @@ export function ReportDetailClient({ repo }: { repo: string }) {
               {latest.findings?.ai_summary ?? "AI feedback was not stored for this scan. The charts and structured findings below are still based on the completed repository analysis."}
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-violet-500/15 bg-black/20 p-3"><p className="text-xs text-muted-foreground">Health</p><p className="mt-1 text-xl font-semibold">{Math.max(0, 100 - latest.score)}%</p></div>
-              <div className="rounded-xl border border-violet-500/15 bg-black/20 p-3"><p className="text-xs text-muted-foreground">Actionable fixes</p><p className="mt-1 text-xl font-semibold">{fixes.length}</p></div>
-              <div className="rounded-xl border border-violet-500/15 bg-black/20 p-3"><p className="text-xs text-muted-foreground">Scans compared</p><p className="mt-1 text-xl font-semibold">{history.length}</p></div>
+              <div className="rounded-xl border border-border bg-black/20 p-3"><p className="text-xs text-muted-foreground">Health</p><p className="mt-1 text-xl font-semibold">{Math.max(0, 100 - latest.score)}%</p></div>
+              <div className="rounded-xl border border-border bg-black/20 p-3"><p className="text-xs text-muted-foreground">Actionable fixes</p><p className="mt-1 text-xl font-semibold">{fixes.length}</p></div>
+              <div className="rounded-xl border border-border bg-black/20 p-3"><p className="text-xs text-muted-foreground">Scans compared</p><p className="mt-1 text-xl font-semibold">{history.length}</p></div>
             </div>
           </CardContent>
         </Card>
@@ -305,7 +305,7 @@ export function ReportDetailClient({ repo }: { repo: string }) {
         <CardContent>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}><defs><linearGradient id="riskFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.35} /><stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} /></linearGradient><linearGradient id="issuesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#f97316" stopOpacity={0.28} /><stop offset="95%" stopColor="#f97316" stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} /><XAxis dataKey="date" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11 }} className="text-muted-foreground" /><YAxis tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11 }} className="text-muted-foreground" /><Tooltip content={<ChartTooltip />} /><Area type="monotone" dataKey="Risk score" stroke="#8b5cf6" strokeWidth={2} fill="url(#riskFill)" /><Area type="monotone" dataKey="Issues" stroke="#f97316" strokeWidth={2} fill="url(#issuesFill)" /></AreaChart>
+              <AreaChart data={trendData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}><defs><linearGradient id="riskFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#d4d4d4" stopOpacity={0.35} /><stop offset="95%" stopColor="#d4d4d4" stopOpacity={0} /></linearGradient><linearGradient id="issuesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#f97316" stopOpacity={0.28} /><stop offset="95%" stopColor="#f97316" stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} /><XAxis dataKey="date" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11 }} className="text-muted-foreground" /><YAxis tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 11 }} className="text-muted-foreground" /><Tooltip content={<ChartTooltip />} /><Area type="monotone" dataKey="Risk score" stroke="#d4d4d4" strokeWidth={2} fill="url(#riskFill)" /><Area type="monotone" dataKey="Issues" stroke="#f97316" strokeWidth={2} fill="url(#issuesFill)" /></AreaChart>
             </ResponsiveContainer>
           </div>
         </CardContent>

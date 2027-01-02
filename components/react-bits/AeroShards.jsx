@@ -958,7 +958,7 @@ const createShards = (count, seed) => {
 
 export default function AeroShards({
   shardColor = '#896ABD',
-  accentColor = '#A855F7',
+  accentColor = '#a3a3a3',
   backgroundColor = 'transparent',
   lightMode = false,
   placement = 'full',
@@ -994,7 +994,7 @@ export default function AeroShards({
 
   const settings = {
     shard: parseColor(shardColor, [0.54, 0.42, 0.74]) ?? [0.54, 0.42, 0.74],
-    accent: parseColor(accentColor, [0.66, 0.33, 0.97]) ?? [0.66, 0.33, 0.97],
+    accent: parseColor(accentColor, [0.64, 0.64, 0.64]) ?? [0.64, 0.64, 0.64],
     paper: parseColor(backgroundColor, null),
     lightMode,
     placement: Math.max(0, PLACEMENTS.indexOf(placement)),

@@ -55,10 +55,10 @@ for (const width of [320, 375, 390, 430, 768]) {
       expect(docs.x + docs.width).toBeLessThanOrEqual(startBox.x);
 
       const hero = page.getByRole("region", {
-        name: "Find what to fix before you ship.",
+        name: "See your code clearly.",
       });
       const headline = hero.getByRole("heading", { level: 1 });
-      await expect(headline).toHaveText("Find what to fix before you ship.");
+      await expect(headline).toHaveText("See your code clearly.");
       const textRects = await headline.evaluate((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);
@@ -72,33 +72,15 @@ for (const width of [320, 375, 390, 430, 768]) {
         expect(rect.right).toBeLessThanOrEqual(width);
       }
 
-      if (width <= 768) {
-        await expect(
-          hero.getByRole("link", { name: "Start scanning" }),
-        ).toBeVisible();
-        await expect(hero.getByRole("link", { name: "Sign in" })).toBeVisible();
-        await expect(
-          page.getByRole("region", { name: "Example scan report" }),
-        ).toHaveCount(0);
-        await expect(
-          page.getByRole("region", { name: "Use cases" }),
-        ).toHaveCount(0);
-        await expect(
-          page.getByRole("region", { name: "How it works" }),
-        ).toBeVisible();
-      } else {
-        await expect(
-          hero.getByRole("link", { name: "Get Started" }).last(),
-        ).toBeVisible();
-        const explore = hero.getByRole("link", { name: "Explore a report" });
-        await expect(explore).toBeVisible();
-        const report = page.getByRole("region", {
-          name: "Example scan report",
-        });
-        expect((await bounds(report)).y).toBeGreaterThan(
-          (await bounds(explore)).y,
-        );
-      }
+      await expect(
+        hero.getByRole("link", { name: "Scan a repository" }),
+      ).toBeVisible();
+      await expect(
+        hero.getByRole("link", { name: "Explore the CLI" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: "Example scan report" }),
+      ).toBeVisible();
 
       const workflow = page.getByRole("region", { name: "How it works" });
       await expect(workflow.getByRole("listitem")).toHaveCount(3);
@@ -116,10 +98,6 @@ for (const width of [320, 375, 390, 430, 768]) {
     test("switches all four report views without moving the page sideways", async ({
       page,
     }) => {
-      test.skip(
-        width <= 768,
-        "Mobile landing hides the example report to keep the first screen simple.",
-      );
       await page.goto("/");
       const report = page.getByRole("region", { name: "Example scan report" });
       const tabs = report.getByRole("tablist", {

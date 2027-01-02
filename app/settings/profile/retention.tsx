@@ -173,13 +173,13 @@ export function RetentionSection() {
             <AreaChart data={summary.activity} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
               <defs>
                 <linearGradient id="scanFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#0ea5e9" stopOpacity={0.35} /><stop offset="95%" stopColor="#0ea5e9" stopOpacity={0} /></linearGradient>
-                <linearGradient id="findingFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#a855f7" stopOpacity={0.25} /><stop offset="95%" stopColor="#a855f7" stopOpacity={0} /></linearGradient>
+                <linearGradient id="findingFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#d4d4d4" stopOpacity={0.25} /><stop offset="95%" stopColor="#d4d4d4" stopOpacity={0} /></linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
               <XAxis dataKey="date" tickFormatter={(value) => new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} interval={6} axisLine={false} tickLine={false} />
               <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }} />
-              <Area type="monotone" dataKey="findings" stroke="#a855f7" fill="url(#findingFill)" strokeWidth={2} />
+              <Area type="monotone" dataKey="findings" stroke="#d4d4d4" fill="url(#findingFill)" strokeWidth={2} />
               <Area type="monotone" dataKey="scans" stroke="#0ea5e9" fill="url(#scanFill)" strokeWidth={2} />
             </AreaChart>
           </ResponsiveContainer>
