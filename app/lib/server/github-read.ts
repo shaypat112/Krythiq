@@ -8,7 +8,11 @@ export class GitHubReadError extends Error {
 }
 
 export async function readGitHubResponse(endpoint: string, token?: string): Promise<Response> {
-  if (!endpoint.startsWith("/") || endpoint.includes("://") || endpoint.includes("..")) {
+  // GitHub's compare endpoint uses three dots between two refs. Keep rejecting
+  // traversal everywhere else, including inside either ref.
+  const comparable = /^\/repos\/([\w-]+)\/([\w.-]+)\/compare\/([^/]+)\.\.\.([^/]+)$/.exec(endpoint);
+  const safeComparison = comparable && comparable.slice(1).every((part) => !part.includes(".."));
+  if (!endpoint.startsWith("/") || endpoint.includes("://") || (endpoint.includes("..") && !safeComparison)) {
     throw new GitHubReadError(400, false);
   }
   const response = await fetch(`https://api.github.com${endpoint}`, {
