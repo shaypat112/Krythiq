@@ -29,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { glassControlClass } from "@/app/lib/glass-surface";
 
 export interface UsageItem {
   id: string;
@@ -101,28 +102,28 @@ export function UsageTable({
   }, [usageHistory]);
 
   return (
-    <Card className={cn("overflow-hidden", className)}>
+    <Card className={cn("overflow-hidden bg-transparent", className)}>
       <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <CardTitle>{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </div>
         {usageHistory.length ? (
-          <Button variant="outline" size="sm" onClick={exportToCsv}>
+          <Button variant="outline" size="sm" onClick={exportToCsv} className={glassControlClass}>
             <Download className="size-4" />
             Export CSV
           </Button>
         ) : null}
       </CardHeader>
-      <CardContent className="p-0">
+      <CardContent className="bg-transparent p-0">
         <Tabs defaultValue="table" className="gap-0">
-          <div className="border-b px-4 pb-4 sm:px-6">
-            <TabsList className="grid w-full grid-cols-2 sm:w-64">
-              <TabsTrigger value="table"><List className="size-4" />Table</TabsTrigger>
-              <TabsTrigger value="graphs"><BarChart3 className="size-4" />Graphs</TabsTrigger>
+          <div className="border-b border-white/[0.08] px-4 pb-4 sm:px-6">
+            <TabsList className={cn("grid w-full grid-cols-2 sm:w-64", glassControlClass)}>
+              <TabsTrigger value="table" className="data-[state=active]:border data-[state=active]:border-white/[0.08] data-[state=active]:bg-white/[0.06]"><List className="size-4" />Table</TabsTrigger>
+              <TabsTrigger value="graphs" className="data-[state=active]:border data-[state=active]:border-white/[0.08] data-[state=active]:bg-white/[0.06]"><BarChart3 className="size-4" />Graphs</TabsTrigger>
             </TabsList>
           </div>
-          <TabsContent value="table" className="mt-0">
+          <TabsContent value="table" className="mt-0 bg-transparent">
           <Table>
             <TableHeader>
               <TableRow>
@@ -167,7 +168,7 @@ export function UsageTable({
                 ))
               )}
               {showTotal && usageHistory.length ? (
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                <TableRow className="bg-transparent hover:bg-white/[0.04]">
                   <TableCell colSpan={3} className="pl-4 font-semibold sm:pl-6">
                     Total tokens used
                   </TableCell>
@@ -179,7 +180,7 @@ export function UsageTable({
             </TableBody>
           </Table>
           </TabsContent>
-          <TabsContent value="graphs" className="mt-0 p-4 sm:p-6">
+          <TabsContent value="graphs" className="mt-0 bg-transparent p-4 sm:p-6">
             {chartData.length ? (
               <div className="h-72 w-full" aria-label="Token usage over time">
                 <ResponsiveContainer width="100%" height="100%">

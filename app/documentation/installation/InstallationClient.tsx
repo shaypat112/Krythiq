@@ -84,7 +84,7 @@ export default function InstallationPage() {
         <h2 className="text-sm font-bold text-white">Prerequisites</h2>
         <ul className="space-y-2">
           {[
-            { label: "Node.js 22.13 or later", check: "node --version" },
+            { label: "Node.js 22.20 or later", check: "node --version" },
             { label: "npm, pnpm, or bun", check: "npm --version" },
           ].map((req) => (
             <li key={req.label} className="flex items-center gap-3 text-sm">

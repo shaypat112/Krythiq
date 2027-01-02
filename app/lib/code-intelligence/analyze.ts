@@ -6,6 +6,9 @@ import { buildModuleResolutionIndex } from "./resolution.ts";
 import { findingFingerprint } from "./report.ts";
 import { detectUnusedExports } from "./symbols.ts";
 import { detectStructuralDuplicates } from "./duplicates.ts";
+import { detectCloneFamilies } from "./clones.ts";
+import { analyzeArchitecture } from "./architecture.ts";
+import { analyzeComplexity } from "./complexity.ts";
 import type { AnalysisDiagnostic, CodeGraphOptions, ReachabilityAnalysis, SourceInput } from "./types.ts";
 
 export function analyzeFileReachability(files: SourceInput[], options: CodeGraphOptions = {}): ReachabilityAnalysis {
@@ -81,6 +84,22 @@ export function analyzeFileReachability(files: SourceInput[], options: CodeGraph
     });
 
   const exportFindings = entryPoints.length === 0 ? [] : detectUnusedExports({ graph, entryPoints, reachable, diagnostics });
-  const duplicateFindings = entryPoints.length === 0 ? [] : detectStructuralDuplicates({ graph, reachable, diagnostics });
-  return { graph, entryPoints, reachable, findings: [...fileFindings, ...exportFindings, ...duplicateFindings], diagnostics };
+  const duplicateFindings = entryPoints.length === 0
+    ? []
+    : options.cloneDepth === "deep"
+      ? detectCloneFamilies({
+          files: normalizedFiles,
+          graph,
+          reachable,
+          diagnostics,
+          options: { includeNear: true, includeResponsibility: true, minCloneTokens: options.minCloneTokens ?? 12 },
+        }).findings
+      : detectStructuralDuplicates({ graph, reachable, diagnostics });
+  const architectureFindings = options.cloneDepth === "deep" || options.includeArchitecture
+    ? analyzeArchitecture({ graph, reachable, diagnostics }).findings
+    : [];
+  const complexityFindings = options.cloneDepth === "deep" || options.includeComplexity
+    ? analyzeComplexity(normalizedFiles).findings
+    : [];
+  return { graph, entryPoints, reachable, findings: [...fileFindings, ...exportFindings, ...duplicateFindings, ...architectureFindings, ...complexityFindings] as ReachabilityAnalysis["findings"], diagnostics };
 }

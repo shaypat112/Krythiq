@@ -11,6 +11,9 @@ export async function GET() {
       description: "Security scanning, settings, and session APIs.",
     },
     paths: {
+      "/api/health": {
+        get: { summary: "Readiness and configuration diagnostics without secrets" },
+      },
       "/api/notifications": {
         get: { summary: "List notifications" },
         post: { summary: "Mark notifications read" },
@@ -26,6 +29,15 @@ export async function GET() {
       },
       "/api/webhooks/retry": {
         post: { summary: "Retry failed webhook deliveries" },
+      },
+      "/api/webhooks/{source}": {
+        post: { summary: "Ingest a signed GitHub, Stripe, or internal webhook" },
+      },
+      "/api/webhooks/events": {
+        get: { summary: "List inbound webhook activity for administrators" },
+      },
+      "/api/webhooks/events/{id}/retry": {
+        post: { summary: "Retry a failed inbound webhook event" },
       },
       "/api/scan/github": {
         post: { summary: "Run GitHub scan" },

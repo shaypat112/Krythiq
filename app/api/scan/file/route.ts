@@ -1,6 +1,8 @@
 import path from "path";
 import { NextResponse } from "next/server";
 
+import { applySecurityRules } from "@/app/lib/scanner/apply-rules";
+import { runFindingPipeline } from "@/app/lib/scan-core";
 import { securityRuleRegistry } from "@/app/lib/scanner/rules/registry";
 import { RequestAuthError } from "@/app/lib/server/supabaseRest";
 import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
@@ -22,7 +24,7 @@ export async function POST(request: Request) {
     const file = formData.get("file");
     if (!(file instanceof File)) return NextResponse.json({ error: "Choose a file to scan." }, { status: 400 });
     if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: "Files must be 1 MB or smaller." }, { status: 413 });
-    if (!/\.(?:tsx?|jsx?|py|go|rs|java|cs|php|rb|sh|ya?ml|json|txt)$/i.test(file.name)) {
+    if (!/\.(?:tsx?|jsx?|py|go|rs|java|cs|php|rb|sh|ya?ml|json|txt|env)$/i.test(file.name) && !/^\.env(?:\.|$)/i.test(file.name)) {
       return NextResponse.json({ error: "Choose a supported source, config, or manifest file." }, { status: 400 });
     }
     const content = await file.text();
@@ -30,19 +32,18 @@ export async function POST(request: Request) {
     if (!content.trim()) return NextResponse.json({ error: "This file is empty. Choose a file that contains code or configuration." }, { status: 400 });
 
     const lines = content.split("\n");
-    const findings = securityRuleRegistry.rules.flatMap((rule) =>
-      [...content.matchAll(rule.pattern)].flatMap((match) => {
-        const line = content.slice(0, match.index ?? 0).split("\n").length;
-        const sourceLine = lines[line - 1]?.trim() ?? "";
-        if (rule.validator && !rule.validator(match, sourceLine)) return [];
-        return [{
-          file: file.name, line, severity: rule.severity, score: rule.score, type: rule.id,
-          message: rule.message, snippet: sourceLine, suggestion: rule.suggestion, source: "regex" as const,
-          category: rule.category, confidence: "high" as const, advisoryId: rule.advisoryId,
-          technicalDetails: `Matched Krythiq ruleset ${securityRuleRegistry.rulesetVersion}, rule ${rule.id}, in ${file.name}:${line}.`,
-        }];
-      }),
-    );
+    const rawFindings = applySecurityRules([{ path: file.name, content }], { scanTier: "high" });
+    const pipeline = runFindingPipeline({
+      files: [{ path: file.name, content }],
+      scope: "all",
+      depth: "quick",
+      discovered: 1,
+      eligible: 1,
+      findings: rawFindings,
+      dependencyCoverage: { status: "skipped", manifestsFound: file.name === "package.json" ? 1 : 0, packagesQueried: 0, detail: "Single-file scans do not query live advisory databases." },
+      advisoryFreshness: { source: "none", status: "not-applicable", checkedAt: null, detail: "Single-file scans do not query live advisory databases." },
+    });
+    const findings = pipeline.legacyFindings.map((finding, index) => ({ ...rawFindings[index], ...finding, source: rawFindings[index]?.source ?? "regex" }));
     const extension = path.extname(file.name).toLowerCase();
     const language = LANGUAGE_BY_EXTENSION[extension] ?? (extension.replace(".", "").toUpperCase() || "Text");
     const dependencyNames = file.name === "package.json" ? extractPackageDependencies(content) : [];
@@ -66,11 +67,14 @@ export async function POST(request: Request) {
       systemDesign: { summary: "System-design scenarios require a repository scan.", disclaimer: "A single-file scan cannot establish repository architecture or production capacity.", scenarios: [] },
       intelligence: null,
       scanScope: "frontend",
+      scanDepth: pipeline.depth,
+      coverage: pipeline.coverage,
       scan: null,
+      rulesetVersion: securityRuleRegistry.rulesetVersion,
     });
   } catch (error) {
-    if (error instanceof RequestAuthError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to scan file." }, { status: 500 });
+    if (error instanceof RequestAuthError) return NextResponse.json({ error: "Unauthorized" }, { status: error.status });
+    return NextResponse.json({ error: "Unable to scan file." }, { status: 500 });
   }
 }
 

@@ -130,7 +130,7 @@ export function SectionCard({
   className?: string;
 }) {
   return (
-    <section className={cn("min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6", className)}>
+    <section className={cn("min-w-0 rounded-2xl border border-border bg-transparent p-5 sm:p-6", className)}>
       <div className="pb-5">
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         {description && (

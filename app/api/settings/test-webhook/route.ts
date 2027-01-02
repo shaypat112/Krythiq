@@ -3,9 +3,9 @@ import { createHmac } from "node:crypto";
 import {
   RequestAuthError,
   getSupabaseEnv,
-  requireRequestAuth,
   supabaseFetch,
 } from "@/app/lib/server/supabaseRest";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
 import { fetchWithTimeout, validatePublicHttpsUrl } from "@/app/lib/server/outboundRequests";
 
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const { webhookUrl, webhookSecret } = await request.json();
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireVerifiedRequestAuth(request);
 
     if (!webhookUrl) {
       return NextResponse.json(
@@ -38,14 +38,13 @@ export async function POST(request: Request) {
       headers: {
         "Content-Type": "application/json",
         "User-Agent": "krythiq-webhooks",
-        ...(typeof webhookSecret === "string" && webhookSecret.length > 0 ? { "x-krythiq-signature": createHmac("sha256", webhookSecret).update(serializedPayload).digest("hex") } : {}),
+        ...(typeof webhookSecret === "string" && webhookSecret.length > 0 && webhookSecret.length <= 256 ? { "x-krythiq-signature": createHmac("sha256", webhookSecret).update(serializedPayload).digest("hex") } : {}),
       },
       body: serializedPayload,
     });
 
     if (!res.ok) {
-      const text = await res.text();
-      return NextResponse.json({ error: "Webhook request failed", details: text }, { status: 500 });
+      return NextResponse.json({ error: "Webhook request failed." }, { status: 502 });
     }
 
     const env = getSupabaseEnv();

@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const teamId = extractSelectedTeamId(request);
     const teamFilter = teamId ? `team_id=eq.${encodeURIComponent(teamId)}` : "team_id=is.null";
     const response = await supabaseFetch(
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const teamId = extractSelectedTeamId(request);
     const body = await request.json();
     const preferences = Array.isArray(body?.preferences) ? body.preferences : [];

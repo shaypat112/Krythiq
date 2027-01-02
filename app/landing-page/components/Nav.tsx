@@ -23,7 +23,7 @@ export function Nav() {
           </Link>
           <nav className={styles.navActions} aria-label="Main navigation">
             <Link href="/documentation">Docs</Link>
-            <LandingCta href="/scan">Get Started</LandingCta>
+            <LandingCta href="/scan"><span className={styles.desktopOnly}>Get Started</span><span className={styles.mobileOnly}>Start</span></LandingCta>
           </nav>
         </div>
       </header>

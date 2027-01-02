@@ -8,6 +8,12 @@ import type { User } from "@supabase/supabase-js";
 import { signInRedirect } from "@/app/lib/cli-session";
 import { createClient } from "@/app/lib/supabase";
 import { buildAuthHeaders } from "@/app/lib/http";
+import { isMobileWorkspacePath } from "@/app/lib/mobile-workspace";
+import {
+  isLandingPath,
+  isMarketingPath,
+  isPublicAppPath,
+} from "@/app/lib/public-routes";
 import { TeamSwitcher } from "./TeamSwitcher";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BookOpen, FileSearch, Settings2, Bell, ChevronDown, Coins, CreditCard, Github, UserRound } from "lucide-react";
+import { BookOpen, FileSearch, Settings2, Bell, ChevronDown, Coins, UserRound } from "lucide-react";
 import { formatTokens } from "@/app/lib/tokens";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DesktopRequired } from "./mobile/DesktopRequired";
@@ -85,7 +91,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
   const [tokenBalance, setTokenBalance] = useState<number | null>(null);
-  const [githubReady, setGithubReady] = useState(false);
 
   const supabase = useMemo(() => createClient(), []);
 
@@ -93,17 +98,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     let mounted = true;
 
     const init = async () => {
-      const [{ data }, { data: sessionData }] = await Promise.all([
-        supabase.auth.getUser(),
-        supabase.auth.getSession(),
-      ]);
+      const { data } = await supabase.auth.getUser();
       if (mounted) {
         setUser(data.user ?? null);
-        const session = sessionData.session;
-        const hasGitHubIdentity =
-          session?.user.app_metadata?.provider === "github" ||
-          session?.user.identities?.some((identity) => identity.provider === "github") === true;
-        setGithubReady(Boolean(hasGitHubIdentity && session?.provider_token));
         setLoading(false);
       }
     };
@@ -113,10 +110,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         setUser(session?.user ?? null);
-        const hasGitHubIdentity =
-          session?.user.app_metadata?.provider === "github" ||
-          session?.user.identities?.some((identity) => identity.provider === "github") === true;
-        setGithubReady(Boolean(hasGitHubIdentity && session?.provider_token));
         setLoading(false);
       },
     );
@@ -232,12 +225,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const unreadCount = notifications.filter((item) => !item.read_at).length;
-  const isLandingRoute = pathname === "/" || pathname?.startsWith("/landing-page");
-  const isMarketingRoute =
-    isLandingRoute ||
-    pathname?.startsWith("/auth");
-  const isPublicRoute =
-    isMarketingRoute || pathname === "/cli/connect" || pathname?.startsWith("/documentation") || pathname === "/privacy" || pathname === "/terms";
+  const isLandingRoute = isLandingPath(pathname);
+  const isMarketingRoute = isMarketingPath(pathname);
+  const isPublicRoute = isPublicAppPath(pathname);
 
   const getNotificationLabel = (item: (typeof notifications)[number]) => {
     const repoName = item.data?.["repo_name"];
@@ -323,14 +313,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <DesktopRequired enabled={!isPublicRoute && pathname !== "/scan" && pathname !== "/settings"}>
+    <DesktopRequired enabled={!isPublicRoute && !isMobileWorkspacePath(pathname)}>
     <div className="min-h-screen bg-transparent text-foreground transition-colors">
       <a href="#main-content" className="sr-only z-[100] rounded-md bg-foreground px-4 py-2 text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
       <header className="workspace-header sticky top-0 z-40 border-b border-white/[0.08] bg-transparent">
-        <div className="mx-auto max-w-[1600px] px-4 py-3 sm:px-8">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto max-w-[1600px] px-4 py-2 sm:px-8 sm:py-3">
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <Link href="/scan" aria-label="Krythiq security workspace" className="mr-3 flex shrink-0 items-center gap-2.5">
                 <BrandLogo className="h-8 w-8 rounded-lg" priority /><span className="hidden text-base font-semibold tracking-tight lg:inline">Krythiq</span>
@@ -346,7 +336,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       href={link.href}
                       aria-current={active ? "page" :
                         undefined}
-                      className={`shrink-0 rounded-md px-2.5 py-1.5 transition-colors hover:bg-muted hover:text-foreground ${active ? "bg-accent font-medium text-accent-foreground" : ""}`}
+                      className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2.5 py-1.5 transition-colors hover:bg-muted hover:text-foreground ${active ? "bg-accent font-medium text-accent-foreground" : ""}`}
                     >
                       <link.icon className="h-4 w-4" aria-hidden="true" />
                       <span className="sr-only sm:not-sr-only">{link.label}</span>
@@ -361,7 +351,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 	              <div className="flex items-center gap-3">
                   <Link
                     href="/settings?section=tokens"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium transition hover:bg-muted"
+                    className="inline-flex h-11 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium transition hover:bg-muted"
                     aria-label={tokenBalance === null ? "Loading Token balance" : formatTokens(tokenBalance)}
                   >
                     <Coins className="h-4 w-4 text-amber-500" />
@@ -372,7 +362,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <DropdownMenuTrigger asChild>
-                        <button aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} className="relative flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-foreground transition hover:bg-muted">
+                        <button aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} className="relative flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground transition hover:bg-muted">
                       <Bell size={16} />
                       {unreadCount > 0 ? (
                         <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] text-white">
@@ -438,7 +428,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <DropdownMenuTrigger asChild>
-                        <button aria-label="Open account menu" className="flex items-center gap-3 rounded-full border border-border bg-card px-2 py-1.5 text-sm text-foreground transition hover:bg-muted">
+                        <button aria-label="Open account menu" className="flex min-h-11 items-center gap-3 rounded-full border border-border bg-card px-2 py-1.5 text-sm text-foreground transition hover:bg-muted">
                       {avatarUrl ? (
                         <Image
                           src={avatarUrl}
@@ -475,21 +465,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link href="/settings?section=integrations" className="flex items-center gap-2">
-                        <Github className="h-4 w-4" />
-                        <span>{githubReady ? "GitHub ready" : "GitHub offline"}</span>
-                        <span aria-hidden="true" className={`ml-auto h-2 w-2 rounded-full ${githubReady ? "bg-emerald-500" : "bg-red-500"}`} />
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/billing" className="flex items-center gap-2">
-                        <CreditCard className="h-4 w-4" />
-                        Billing
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={signOut}>
+                    <DropdownMenuItem
+                      onClick={signOut}
+                      className="text-red-500 hover:bg-red-500/10 hover:text-red-400 focus:bg-red-500/10 focus:text-red-400"
+                    >
                       Sign out
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -506,7 +485,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main id="main-content" className="workspace-content mx-auto max-w-[1600px] px-4 py-6 sm:px-8 sm:py-8">{children}</main>
+      <main id="main-content" className="workspace-content mx-auto max-w-[1600px] px-4 py-4 sm:px-8 sm:py-8">{children}</main>
       <SiteFooter />
     </div>
     </DesktopRequired>

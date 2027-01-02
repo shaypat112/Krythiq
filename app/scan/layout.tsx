@@ -32,7 +32,7 @@ export default function ScanLayout({ children }: { children: React.ReactNode }) 
 
   return (
     <div className="flex min-h-[calc(100svh-9rem)] items-start bg-transparent text-foreground">
-      <aside className="section-sidebar sticky top-24 hidden min-h-[calc(100svh-9rem)] w-56 shrink-0 flex-col sm:flex">
+      <aside className="section-sidebar sticky top-24 hidden min-h-[calc(100svh-9rem)] w-56 shrink-0 flex-col bg-transparent sm:flex">
         <div className="px-3 pb-3 pt-1">
           <p className="text-sm font-semibold">Security workspace</p>
           <p className="mt-1 text-xs text-muted-foreground">Scan, review, and edit</p>
@@ -64,7 +64,7 @@ export default function ScanLayout({ children }: { children: React.ReactNode }) 
       </aside>
 
       <div className="min-w-0 flex-1 sm:pl-8">
-        <nav className="sticky top-[4.25rem] z-20 -mx-4 mb-5 flex gap-2 overflow-x-auto border-b border-border bg-transparent px-4 py-3 backdrop-blur sm:hidden" aria-label="Scan workspace">
+        <nav className="mobile-sticky-nav sticky top-[4.25rem] z-20 -mx-4 mb-4 grid grid-cols-3 gap-2 px-4 py-3 sm:hidden" aria-label="Scan workspace">
           {NAV_ITEMS.map((item) => {
             const active = isCurrent(pathname, item);
             const Icon = item.icon;
@@ -74,7 +74,7 @@ export default function ScanLayout({ children }: { children: React.ReactNode }) 
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm",
+                  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium",
                   active
                     ? "border-foreground/20 bg-foreground text-background"
                     : "border-border bg-card text-muted-foreground",

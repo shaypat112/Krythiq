@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const { teamId, username, userId: targetUserId } = await request.json();
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
 
     if (!teamId || (!username && !targetUserId)) {
       return NextResponse.json(

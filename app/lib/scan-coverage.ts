@@ -6,15 +6,18 @@ export function selectScanBlobs<T extends TreeBlob>(
   candidates: T[],
   limits: { maxFiles: number; maxBytes: number; maxFileBytes: (blob: T) => number },
 ) {
-  const eligible = candidates.filter((blob) => blob.size !== undefined && blob.size <= limits.maxFileBytes(blob));
   const selected: T[] = [];
+  const skipped: T[] = [];
   let bytes = 0;
-  for (const blob of eligible) {
-    if (selected.length >= limits.maxFiles || bytes + blob.size! > limits.maxBytes) break;
+  for (const blob of candidates) {
+    if (blob.size === undefined || blob.size > limits.maxFileBytes(blob) || selected.length >= limits.maxFiles || bytes + blob.size > limits.maxBytes) {
+      skipped.push(blob);
+      continue;
+    }
     selected.push(blob);
     bytes += blob.size!;
   }
-  return { selected, candidateCount: candidates.length };
+  return { selected, skipped, candidateCount: candidates.length };
 }
 
 export function inventoryIsComplete(candidateCount: number, selectedCount: number, loadedCount: number) {

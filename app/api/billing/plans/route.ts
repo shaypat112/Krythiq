@@ -1,61 +1,89 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { getStripeConfig, stripe } from "@/app/lib/stripe";
-import { RequestAuthError, requireRequestAuth } from "@/app/lib/server/supabaseRest";
+import {
+  BILLING_PLAN_IDS,
+  PLAN_CATALOG,
+  fallbackPlans,
+  planPriceId,
+  yearlyDiscountPercent,
+  type BillingPlanId,
+} from "@/app/lib/billing-plans";
+import { getStripeClient, getStripeConfig } from "@/app/lib/stripe";
+import { RequestAuthError } from "@/app/lib/server/supabaseRest";
+import { requireVerifiedRequestAuth } from "@/app/lib/server/requestAuth";
+import { logServerError } from "@/app/lib/server/logger";
 
 export const runtime = "nodejs";
 
 type ProductMetadata = { plan_id?: string; features?: string };
 
+async function loadConfiguredPlan(planId: BillingPlanId) {
+  const config = getStripeConfig();
+  const catalog = PLAN_CATALOG[planId];
+  const monthlyId = planPriceId(planId, "monthly", config);
+  const yearlyId = planPriceId(planId, "yearly", config);
+  if (!monthlyId) {
+    return {
+      ...fallbackPlans().find((plan) => plan.id === planId)!,
+      checkoutAvailable: false,
+    };
+  }
+
+  const stripe = getStripeClient();
+  const [price, yearlyPrice] = await Promise.all([
+    stripe.prices.retrieve(monthlyId, { expand: ["product"] }),
+    yearlyId ? stripe.prices.retrieve(yearlyId) : Promise.resolve(null),
+  ]);
+  const product = price.product as Stripe.Product;
+  const metadata = product.metadata as ProductMetadata;
+  let features: string[] = [];
+  try { features = JSON.parse(metadata.features ?? "[]") as string[]; } catch { features = []; }
+  const amount = price.unit_amount ?? catalog.monthlyAmount;
+  const yearlyAmount = yearlyPrice?.unit_amount ?? catalog.yearlyAmount;
+  return {
+    id: planId,
+    name: catalog.name,
+    description: product.description ?? catalog.description,
+    priceId: price.id,
+    amount,
+    currency: price.currency,
+    interval: price.recurring?.interval ?? "month",
+    yearlyAmount,
+    yearlyPriceId: yearlyPrice?.active ? yearlyPrice.id : null,
+    yearlyDiscountPercent: yearlyDiscountPercent(amount, yearlyAmount),
+    features: [...catalog.features, ...features.filter((feature) => !catalog.features.includes(feature))],
+    checkoutAvailable: price.active,
+  };
+}
+
 export async function GET(request: Request) {
   try {
-    requireRequestAuth(request);
-    const {
-      secretKey,
-      pricePro,
-      priceTeam,
-      priceProYearly,
-      priceTeamYearly,
-    } = getStripeConfig();
-    if (!secretKey || !pricePro || !priceTeam) {
-      return NextResponse.json({ configured: false, plans: [] });
+    await requireVerifiedRequestAuth(request);
+    const config = getStripeConfig();
+    if (!config.configured) {
+      return NextResponse.json({
+        configured: false,
+        testMode: config.testMode,
+        yearlyDiscountPercent: 20,
+        plans: fallbackPlans(),
+      });
     }
 
-    const planPrices = [
-      { monthlyId: pricePro, yearlyId: priceProYearly },
-      { monthlyId: priceTeam, yearlyId: priceTeamYearly },
-    ];
-    const plans = await Promise.all(planPrices.map(async ({ monthlyId, yearlyId }) => {
-      const [price, yearlyPrice] = await Promise.all([
-        stripe.prices.retrieve(monthlyId, { expand: ["product"] }),
-        yearlyId ? stripe.prices.retrieve(yearlyId) : Promise.resolve(null),
-      ]);
-      const product = price.product as Stripe.Product;
-      const metadata = product.metadata as ProductMetadata;
-      let features: string[] = [];
-      try { features = JSON.parse(metadata.features ?? "[]") as string[]; } catch { features = []; }
-      const planId = metadata.plan_id ?? price.id;
-      const entitlementFeatures = planId === "pro"
-        ? ["2,000 Tokens refreshed every week", "Unlimited teams"]
-        : planId === "team"
-          ? ["Fair-use unlimited Tokens", "Unlimited teams", "Rate limits protect platform availability"]
-          : [];
-      return {
-        id: planId,
-        name: planId === "team" ? "Plus" : planId === "pro" ? "Pro" : product.name,
-        description: product.description ?? "Recurring security scanning subscription.",
-        priceId: price.id,
-        amount: price.unit_amount ?? 0,
-        currency: price.currency,
-        interval: price.recurring?.interval ?? "month",
-        yearlyAmount: yearlyPrice?.unit_amount ?? null,
-        yearlyPriceId: yearlyPrice?.id ?? null,
-        features: [...entitlementFeatures, ...features.filter((feature) => !entitlementFeatures.includes(feature))],
-      };
-    }));
-    return NextResponse.json({ configured: true, plans });
+    const plans = await Promise.all(BILLING_PLAN_IDS.map((planId) => loadConfiguredPlan(planId)));
+    return NextResponse.json({
+      configured: true,
+      testMode: config.testMode,
+      yearlyDiscountPercent: 20,
+      plans,
+    });
   } catch (error) {
-    if (error instanceof RequestAuthError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load plans." }, { status: 500 });
+    if (error instanceof RequestAuthError) {
+      return NextResponse.json(
+        { error: error.status === 403 ? "Verify your email to view plans." : "Unauthorized" },
+        { status: error.status },
+      );
+    }
+    logServerError("billing.plans.failed", error);
+    return NextResponse.json({ error: "Unable to load plans." }, { status: 500 });
   }
 }

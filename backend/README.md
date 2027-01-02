@@ -6,10 +6,11 @@ Krythiq is a local command-line wrapper for security scanning and optional termi
 
 ## Requirements and installation
 
-- Node.js 22.13 or newer
+- Node.js 22.20 or newer
 - Optional: [Semgrep](https://semgrep.dev/) on `PATH` for Semgrep findings
 - Optional: an Anthropic API key for trace analysis
 - Optional: a Mistral API key for scan summaries
+- Optional: a local [Ollama](https://ollama.com) service for on-device AI. No API key is required for the default local endpoint.
 
 ```bash
 npm install --global krythiq
@@ -97,13 +98,16 @@ Optional missing tools produce warnings. Failed required checks exit 1; `--stric
 
 ## `krythiq scan [path]`
 
-The scan command accepts a directory (default `.`) and discovers `ts`, `tsx`, `js`, `jsx`, `py`, `go`, `rs`, `java`, `cs`, and `php` files. It combines:
+The scan command accepts a directory (default `.`) and discovers `ts`, `tsx`, `js`, `jsx`, `py`, `go`, `rs`, `java`, `cs`, and `php` files, plus `yml` and `yaml` files such as GitHub Actions workflows. It combines:
 
+- the built-in Krythiq rule pack (the same 43 pattern rules used by the web scanner), applied by default;
 - patterns from `.krythiq/rules.json` or `--rules`;
 - Semgrep `scan --config auto`, when Semgrep is installed; and
 - `npm audit --omit=dev`, when the scanned directory contains `package-lock.json`.
 
-Semgrep and npm-audit failures are warnings: the other available engines still run. No built-in pattern rules are bundled, so a scan without Semgrep and without a custom rules file performs only npm-audit when a lockfile exists.
+`--depth quick` runs the security rules only. `--depth standard` also builds the module graph and reports unused-file candidates, structural duplicates, and architecture cycles. `--depth deep` adds clone families and complexity hotspots. These checks are deterministic and do not need AI.
+
+Semgrep and npm-audit failures are warnings: the other available engines still run. Built-in rules run locally with no extra install, so `krythiq scan .` can still flag obvious issues such as `eval(` when Semgrep is missing. Use `--no-builtin-rules` to skip that pack. Findings from the built-in pack use `"source": "builtin-rules"` so reports can tell them apart from custom rules (`"rules"`), Semgrep, and npm audit.
 
 ```bash
 krythiq scan ./src
@@ -114,6 +118,7 @@ krythiq scan --format sarif
 krythiq scan --ci --fail-on high
 krythiq scan --ignore "generated/**" "fixtures/**"
 krythiq scan --rules ./security-rules.json
+krythiq scan --no-builtin-rules --no-semgrep --no-audit
 ```
 
 Scans remain local by default. Add `--save` to put the result in Krythiq.dev
@@ -181,7 +186,7 @@ krythiq report .krythiq/reports/scan.json --ci --fail-on high
 krythiq scan . --rules ./security-rules.json --no-semgrep --no-audit
 ```
 
-Both external engines are enabled by default when applicable. `--no-semgrep` skips Semgrep; `--no-audit` skips npm audit. These flags do not disable custom rules, or AI/publishing enabled through config or environment. For a scan with no outbound requests, set `NO_UPDATE_NOTIFIER=1`, use reviewed custom rules and both engine-disabling flags, and leave AI, dashboard saving, and publishing disabled. There is no built-in rule pack: disabling both engines without providing rules performs no vulnerability checks.
+The built-in rule pack and both external engines are enabled by default when applicable. `--no-builtin-rules` skips the built-in pack; `--no-semgrep` skips Semgrep; `--no-audit` skips npm audit. These flags do not disable custom rules, or AI/publishing enabled through config or environment. For a scan with no outbound requests, set `NO_UPDATE_NOTIFIER=1`, keep the built-in pack or reviewed custom rules, disable both external engines, and leave AI, dashboard saving, and publishing disabled. Disabling the built-in pack and both engines without providing custom rules performs no vulnerability checks.
 
 ### Optional AI summary
 
@@ -202,6 +207,26 @@ krythiq scan --publish
 ```
 
 Publishing posts the summary and full finding objects to `/rest/v1/scan_history`. A compatible table and Row Level Security policy are required. A missing credential, rejected request, or timeout is reported but currently does not make the scan fail.
+
+## Optional local AI with Ollama
+
+Deterministic scans do not need AI. When you want an explanation, point the CLI at a local Ollama service. Krythiq talks to `http://127.0.0.1:11434` by default, discovers installed models, and never falls back to Mistral, Groq, Anthropic, or the hosted dashboard if you selected Ollama.
+
+```bash
+krythiq ai providers
+krythiq ai models --provider ollama
+krythiq ai doctor --provider ollama
+krythiq ai configure --provider ollama --model llama3.2
+krythiq scan . --depth deep --no-ai
+krythiq scan . --ai --provider ollama --model llama3.2
+krythiq review src/example.ts --provider ollama --model llama3.2
+krythiq ask "What does this file do?" --file src/example.ts --provider ollama --model llama3.2
+krythiq run "npm test" --ai --provider ollama --model llama3.2
+```
+
+Local Ollama review does not upload source, require `krythiq connect`, or spend Tokens. Secrets are redacted before the model sees the text. AI output is labeled as AI-generated and cannot replace deterministic findings. A remote Ollama URL is rejected. If Ollama is missing or the model is not installed, the command says so and a scan still prints its deterministic results. `krythiq run` keeps the child process exit code even when AI analysis fails.
+
+Without `--provider`, `review` and `ask` keep the existing hosted Token flow, and `scan --ai` keeps the existing Mistral summary when `MISTRAL_API_KEY` is set.
 
 ## `krythiq run <command>`
 
@@ -244,12 +269,12 @@ Environment overrides: `KRYTHIQ_TRACE_MODEL`, `KRYTHIQ_MODEL`, or `ANTHROPIC_MOD
 - No auto-fix, watch mode, AI-code detection, git blame, architecture analysis, caching, background daemon, HTTP API, or HTML report is implemented in this package.
 - Custom regular expressions are trusted project configuration; review them before running because JavaScript regex evaluation has no per-rule timeout.
 - Semgrep's `auto` rules may download configuration. Krythiq disables Semgrep metrics and forwards configured exclusions.
-- AI and Supabase integrations require network access and user-provided third-party credentials.
+- Hosted AI and Supabase integrations require network access and user-provided credentials. Local Ollama stays on the machine and does not use those credentials.
 
 ## Troubleshooting and security
 
 - Run `krythiq --help` to confirm the binary is available. If a global install is not on `PATH`, use your package manager's documented global-bin setup or run a project-local binary through that manager.
-- If Semgrep is unavailable, install it separately or provide `.krythiq/rules.json`; Krythiq does not silently substitute built-in rules.
+- If Semgrep is unavailable, the built-in Krythiq rule pack still scans discovered files. Install Semgrep for extra coverage, or pass `--no-builtin-rules` if you only want custom rules.
 - Use `--no-ai` when source-derived trace data must not leave the machine. Review Semgrep's network behavior before using `--config auto` in restricted environments.
 - Never commit Anthropic, Mistral, or Supabase credentials. Treat custom rules and shell command strings as trusted input.
 - A publish failure is a warning; inspect stderr and your Supabase RLS policy before assuming history was stored.

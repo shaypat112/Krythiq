@@ -6,6 +6,8 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/app/lib/utils";
+import { glassControlClass } from "@/app/lib/glass-surface";
 
 type BillingInvoice = {
   id: string;
@@ -14,14 +16,20 @@ type BillingInvoice = {
   status: string;
 };
 
-export function InvoiceAnalytics({ invoices }: { invoices: BillingInvoice[] }) {
+export function InvoiceAnalytics({
+  invoices,
+  className,
+}: {
+  invoices: BillingInvoice[];
+  className?: string;
+}) {
   const chartData = useMemo(
     () => [...invoices].reverse().map((invoice) => ({ month: invoice.month, amount: invoice.amount })),
     [invoices],
   );
 
   return (
-    <Card className="overflow-hidden">
+    <Card className={cn("overflow-hidden bg-transparent", className)}>
       <CardHeader className="sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <CardTitle>Billing history</CardTitle>
@@ -29,15 +37,15 @@ export function InvoiceAnalytics({ invoices }: { invoices: BillingInvoice[] }) {
         </div>
         <span className="text-xs text-muted-foreground">{invoices.length} invoices</span>
       </CardHeader>
-      <CardContent className="p-0">
+      <CardContent className="bg-transparent p-0">
         <Tabs defaultValue="table" className="gap-0">
-          <div className="border-b px-4 pb-4 sm:px-6">
-            <TabsList className="grid w-full grid-cols-2 sm:w-64">
-              <TabsTrigger value="table"><ReceiptText className="size-4" />Table</TabsTrigger>
-              <TabsTrigger value="graphs"><BarChart3 className="size-4" />Graphs</TabsTrigger>
+          <div className="border-b border-white/[0.08] px-4 pb-4 sm:px-6">
+            <TabsList className={cn("grid w-full grid-cols-2 sm:w-64", glassControlClass)}>
+              <TabsTrigger value="table" className="data-[state=active]:border data-[state=active]:border-white/[0.08] data-[state=active]:bg-white/[0.06]"><ReceiptText className="size-4" />Table</TabsTrigger>
+              <TabsTrigger value="graphs" className="data-[state=active]:border data-[state=active]:border-white/[0.08] data-[state=active]:bg-white/[0.06]"><BarChart3 className="size-4" />Graphs</TabsTrigger>
             </TabsList>
           </div>
-          <TabsContent value="table" className="mt-0">
+          <TabsContent value="table" className="mt-0 bg-transparent">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -60,7 +68,7 @@ export function InvoiceAnalytics({ invoices }: { invoices: BillingInvoice[] }) {
               </TableBody>
             </Table>
           </TabsContent>
-          <TabsContent value="graphs" className="mt-0 p-4 sm:p-6">
+          <TabsContent value="graphs" className="mt-0 bg-transparent p-4 sm:p-6">
             <div className="h-72 w-full" aria-label="Invoice spending over time">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>

@@ -32,10 +32,10 @@
     "test:cli-db": "bash postgres/test-cli-session-db.sh",
     "local:schema": "node scripts/local-docker.mjs schema",
     "test:database": "node scripts/local-docker.mjs contracts",
-    "test:unit": "node --experimental-strip-types --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
-    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
+    "test:unit": "node --experimental-strip-types --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scan-core/*.test.mjs app/lib/scanner/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-lines=90 --test-coverage-branches=75 --test-coverage-functions=85 --import ./tests/security/node-loader.mjs --test app/lib/*.test.mjs app/lib/code-intelligence/*.test.mjs app/lib/scan-core/*.test.mjs app/lib/scanner/*.test.mjs app/lib/scanner/rules/*.test.mjs tests/security/*.test.mjs",
     "test:e2e": "playwright test",
-    "format:check": "prettier --check \"app/landing-page/landing.module.css\" \"app/landing-page/components/{ReportPreview,TerminalPreview,TypedHeadline}.tsx\" app/components/SiteFooter.tsx app/scan/github-repository-picker.tsx playwright.config.ts tests/e2e .github/workflows/security.yml"
+    "format:check": "prettier --check \"app/landing-page/landing.module.css\" \"app/landing-page/components/{ReportPreview,TerminalPreview,TypedHeadline}.tsx\" app/components/SiteFooter.tsx app/scan/github-repository-picker.tsx app/settings/profile/mobile-cloud.tsx app/lib/health.ts app/lib/stripe-webhook.ts app/api/health/route.ts playwright.config.ts tests/e2e .github/workflows/scan.yml .github/workflows/security.yml .github/workflows/summary.yml"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -45,6 +45,7 @@
     "@supabase/supabase-js": "^2.117.2",
     "@tabler/icons-react": "^3.49.0",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "fflate": "^0.8.3",
@@ -92,7 +93,7 @@
     "fast-uri": "3.1.9",
     "esbuild": "$esbuild",
     "es-toolkit": "1.53.1",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.4.1",
     "nanoid": "3.3.18",
     "postcss": "$postcss",
     "source-map-js": "^1.2.2",

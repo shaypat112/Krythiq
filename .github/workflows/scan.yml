@@ -59,11 +59,35 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const prNumber = context.payload.pull_request.number;
+            const pr = context.payload.pull_request;
+            const reviewer = "shaypat112";
+            const author = pr.user?.login ?? "";
 
-            await github.rest.pulls.requestReviewers({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: prNumber,
-              reviewers: ["shaypat112"]
-            });
+            // GitHub rejects review requests to the pull request author.
+            if (author.toLowerCase() === reviewer.toLowerCase()) {
+              core.info(`Skipping review request because ${reviewer} authored this pull request.`);
+              return;
+            }
+
+            const alreadyRequested = (pr.requested_reviewers ?? []).some(
+              (user) => (user.login ?? "").toLowerCase() === reviewer.toLowerCase()
+            );
+            if (alreadyRequested) {
+              core.info(`${reviewer} is already a requested reviewer.`);
+              return;
+            }
+
+            try {
+              await github.rest.pulls.requestReviewers({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pr.number,
+                reviewers: [reviewer]
+              });
+            } catch (error) {
+              if (error.status === 422) {
+                core.warning(`Could not request ${reviewer} as a reviewer: ${error.message}`);
+                return;
+              }
+              throw error;
+            }

@@ -5,7 +5,7 @@ import { createNotification } from "@/app/lib/server/notifications";
 
 export async function POST(request: Request) {
   try {
-    const { accessToken, userId } = requireRequestAuth(request);
+    const { accessToken, userId } = await requireRequestAuth(request);
     const body = await request.json().catch(() => ({}));
     const token = typeof body?.token === "string" ? body.token : "";
     if (token.length < 32) return NextResponse.json({ error: "Invalid invitation link." }, { status: 400 });

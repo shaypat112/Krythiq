@@ -381,8 +381,8 @@ export function TeamsSection() {
         </div>
         <p className="text-xs text-muted-foreground">
           Creating a team makes you its owner. Owners and admins can invite,
-          promote, and remove members. Free accounts can own 2 teams; Pro and
-          Plus include unlimited teams.
+          promote, and remove members. Free accounts can own 2 teams; Pro,
+          Plus, and Max include unlimited teams.
         </p>
       </FieldGroup>
 

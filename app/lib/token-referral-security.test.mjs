@@ -23,9 +23,11 @@ test("retired workflow pricing is disabled without deleting historical reference
 test("paid plan Token allowances are server-enforced and rate limited", () => {
   assert.match(entitlementSource, /weeklyTokens: 2_000/);
   assert.match(entitlementSource, /unlimitedTokens: true/);
+  assert.match(entitlementSource, /max: \{ label: "Max"/);
+  assert.match(entitlementSource, /expensiveActionsPerMinute: 120/);
   assert.match(entitlementSource, /maxOwnedTeams: 2/);
   assert.match(tokenLedgerSource, /weekly:\$\{entitlements\.plan\}/);
-  assert.match(tokenLedgerSource, /Plus fair-use limit reached/);
+  assert.match(tokenLedgerSource, /fair-use limit reached/);
   assert.match(tokenLedgerSource, /status: 429/);
 });
 

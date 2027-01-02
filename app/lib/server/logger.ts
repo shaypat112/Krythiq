@@ -14,6 +14,10 @@ export function logServerInfo(event: string, context?: SafeContext) {
   write("info", event, context);
 }
 
+export function logServerWarn(event: string, context?: SafeContext) {
+  write("warn", event, context);
+}
+
 export function logServerError(event: string, error: unknown, context: SafeContext = {}) {
   const safeError = error instanceof Error
     ? { errorName: error.name, ...(process.env.NODE_ENV === "development" ? { errorMessage: error.message } : {}) }
